@@ -1,0 +1,52 @@
+name: FlashScratch
+options:
+  bundleIdPrefix: com.flashscratch
+  deploymentTarget:
+    iOS: "18.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    TARGETED_DEVICE_FAMILY: "2"
+    CODE_SIGN_STYLE: Automatic
+
+targets:
+  FlashScratch:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: FlashScratch.swiftpm/Sources
+      - path: FlashScratch/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_NAME: FlashScratch
+        PRODUCT_MODULE_NAME: FlashScratch
+        PRODUCT_BUNDLE_IDENTIFIER: com.flashscratch.app
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: FlashScratch/Info.plist
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SUPPORTS_MACCATALYST: NO
+        SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    scheme:
+      testTargets:
+        - FlashScratchTests
+
+  FlashScratchTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: FlashScratchTests
+    dependencies:
+      - target: FlashScratch
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.flashscratch.app.tests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/FlashScratch.app/FlashScratch"
+        BUNDLE_LOADER: "$(TEST_HOST)"

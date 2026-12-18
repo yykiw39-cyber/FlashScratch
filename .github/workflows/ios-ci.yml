@@ -1,0 +1,59 @@
+name: iOS CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: |
+          XCODE_APP=$(ls -d /Applications/Xcode_16*.app /Applications/Xcode.app 2>/dev/null | tail -n 1)
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Lint property lists
+        run: |
+          plutil -lint FlashScratch/Info.plist
+          plutil -lint FlashScratch/PrivacyInfo.xcprivacy
+          plutil -lint FlashScratch.swiftpm/CustomInfo.plist
+
+      - name: Run unit tests on iPad Simulator
+        run: |
+          SIM_ID=$(python3 -c '
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          ipads = [
+              (runtime, d["name"], d["udid"])
+              for runtime, devs in data.get("devices", {}).items()
+              if "iOS" in runtime
+              for d in devs
+              if "iPad" in d.get("name", "") and d.get("isAvailable", False)
+          ]
+          preferred = [x for x in ipads if "Pro 13-inch" in x[1]] or ipads
+          print(preferred[-1][2] if preferred else "")
+          ')
+          if [ -z "$SIM_ID" ]; then
+            echo "No available iPad Simulator found"
+            exit 1
+          fi
+          echo "Testing on simulator ID: $SIM_ID"
+          xcodebuild test \
+            -project FlashScratch.xcodeproj \
+            -scheme FlashScratch \
+            -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            CODE_SIGNING_ALLOWED=NO
