@@ -10,7 +10,13 @@ struct OpenScreenshotScratchpadIntent: AppIntent {
     )
     static let openAppWhenRun: Bool = true
 
-    @Parameter(title: "Screenshot", supportedContentTypes: [.image])
+    @Parameter(
+        title: "Screenshot",
+        description: "Screenshot image passed from Shortcuts.",
+        supportedContentTypes: [.image],
+        requestValueDialog: IntentDialog("请在快捷指令中将此项连接到上一步「截屏」，或手动选取图片"),
+        inputConnectionBehavior: .connectToPreviousIntentResult
+    )
     var screenshot: IntentFile
 
     static var parameterSummary: some ParameterSummary {
@@ -20,7 +26,20 @@ struct OpenScreenshotScratchpadIntent: AppIntent {
     init() {}
 
     func perform() async throws -> some IntentResult {
-        let data = (try? await screenshot.data(contentType: .image)) ?? screenshot.data
+        var data = (try? await screenshot.data(contentType: .image))
+            ?? (try? await screenshot.data(contentType: .png))
+            ?? screenshot.data
+        if data.isEmpty, let fileURL = screenshot.fileURL {
+            let didStartAccessing = fileURL.startAccessingSecurityScopedResource()
+            defer {
+                if didStartAccessing {
+                    fileURL.stopAccessingSecurityScopedResource()
+                }
+            }
+            if let urlData = try? Data(contentsOf: fileURL) {
+                data = urlData
+            }
+        }
         try CaptureStorage.writePendingCapture(data: data)
         await MainActor.run {
             NotificationCenter.default.post(name: .flashScratchPendingCaptureDidArrive, object: nil)

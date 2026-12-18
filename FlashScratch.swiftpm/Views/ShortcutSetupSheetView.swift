@@ -61,8 +61,8 @@ struct ShortcutSetupSheetView: View {
             VStack(spacing: 8) {
                 shortcutActionPill(
                     icon: "camera.viewfinder",
-                    title: "拍摄屏幕快照",
-                    subtitle: "在「快捷指令」中搜索「快照」或英文 Take Screenshot"
+                    title: "截屏",
+                    subtitle: "在「快捷指令」中搜索「截屏」「快照」或英文 Take Screenshot"
                 )
 
                 Image(systemName: "arrow.down")
@@ -72,7 +72,7 @@ struct ShortcutSetupSheetView: View {
                 shortcutActionPill(
                     icon: "square.and.pencil",
                     title: "Open Screenshot in FlashScratch",
-                    subtitle: "通过「安装成独立 App（.ipa 签名）」后可搜索「FlashScratch」找到该动作，参数保持默认「屏幕快照」"
+                    subtitle: "确认「Screenshot」已自动连到上一步「截屏」（若未连上，轻点 Screenshot 选择上一步输出的「截屏」）"
                 )
             }
 
@@ -80,7 +80,7 @@ struct ShortcutSetupSheetView: View {
                 Image(systemName: "lightbulb.fill")
                     .foregroundStyle(.orange)
                     .padding(.top, 2)
-                Text("第 1 步「拍摄屏幕快照」会直接把图像传给下一步而不自动写入相册（若你的系统版本展开后可见「显示预览（Show Preview）」，请保持关闭）。")
+                Text("第 1 步「截屏」会直接把图像传给第 2 步而不自动写入相册；两步连好后运行时不会再弹出选取框。")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
