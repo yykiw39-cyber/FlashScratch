@@ -26,9 +26,14 @@ struct OpenScreenshotScratchpadIntent: AppIntent {
     init() {}
 
     func perform() async throws -> some IntentResult {
-        var data = (try? await screenshot.data(contentType: .image))
-            ?? (try? await screenshot.data(contentType: .png))
-            ?? screenshot.data
+        var data: Data
+        if let imageData = try? await screenshot.data(contentType: .image), !imageData.isEmpty {
+            data = imageData
+        } else if let pngData = try? await screenshot.data(contentType: .png), !pngData.isEmpty {
+            data = pngData
+        } else {
+            data = screenshot.data
+        }
         if data.isEmpty, let fileURL = screenshot.fileURL {
             let didStartAccessing = fileURL.startAccessingSecurityScopedResource()
             defer {
