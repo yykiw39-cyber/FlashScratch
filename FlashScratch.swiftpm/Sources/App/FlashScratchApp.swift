@@ -1,28 +1,4 @@
-import Foundation
 import SwiftUI
-
-private final class NotificationObserverBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var token: NSObjectProtocol?
-
-    init(_ token: NSObjectProtocol) {
-        self.token = token
-    }
-
-    func invalidate() {
-        lock.lock()
-        let current = token
-        token = nil
-        lock.unlock()
-        if let current {
-            NotificationCenter.default.removeObserver(current)
-        }
-    }
-
-    deinit {
-        invalidate()
-    }
-}
 
 /// Entry point wiring the in-memory scratchpad store to foreground activation and AppIntents capture notifications.
 @main
@@ -44,26 +20,24 @@ struct FlashScratchApp: App {
                 store.consumePendingCaptureIfAvailable()
             }
             .task {
-                let arrivals = AsyncStream<Void> { continuation in
-                    let token = NotificationCenter.default.addObserver(
-                        forName: .flashScratchPendingCaptureDidArrive,
-                        object: nil,
-                        queue: .main
-                    ) { _ in
-                        continuation.yield()
-                    }
-                    let box = NotificationObserverBox(token)
-                    continuation.onTermination = { _ in
-                        box.invalidate()
-                    }
+                let (stream, continuation) = AsyncStream<Void>.makeStream()
+                let token = NotificationCenter.default.addObserver(
+                    forName: .flashScratchPendingCaptureDidArrive,
+                    object: nil,
+                    queue: .main
+                ) { _ in
+                    continuation.yield(())
+                }
+                defer {
+                    NotificationCenter.default.removeObserver(token)
+                    continuation.finish()
                 }
                 if isViewportReady {
                     store.consumePendingCaptureIfAvailable()
                 }
-                for await _ in arrivals {
-                    if isViewportReady {
-                        store.consumePendingCaptureIfAvailable()
-                    }
+                for await _ in stream {
+                    guard isViewportReady else { continue }
+                    store.consumePendingCaptureIfAvailable()
                 }
             }
         }
