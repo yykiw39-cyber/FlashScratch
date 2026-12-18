@@ -19,11 +19,15 @@ struct FlashScratchApp: App {
                 }
                 store.consumePendingCaptureIfAvailable()
             }
-            .onReceive(NotificationCenter.default.publisher(for: .flashScratchPendingCaptureDidArrive)) { _ in
-                guard isViewportReady else {
-                    return
+            .task {
+                let arrivals = NotificationCenter.default.notifications(named: .flashScratchPendingCaptureDidArrive)
+                    .map { _ in () }
+                for await _ in arrivals {
+                    guard isViewportReady else {
+                        continue
+                    }
+                    store.consumePendingCaptureIfAvailable()
                 }
-                store.consumePendingCaptureIfAvailable()
             }
         }
     }
