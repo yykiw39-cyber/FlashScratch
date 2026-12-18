@@ -4,3 +4,8 @@
 xcuserdata/
 DerivedData/
 *.xcodeproj/
+build/
+.build/
+FlashScratch.swiftpm/.swiftpm/
+*.ipa
+*.xcarchive/
