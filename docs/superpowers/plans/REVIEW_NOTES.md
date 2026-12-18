@@ -15,7 +15,7 @@ FlashScratch is a zero-trace, pure in-memory infinite scratchpad for iPadOS desi
 - Tap "📋 贴图" (or the clipboard icon in compact/Slide Over widths) in the top bar to test temporary image stickers:
   • "粘贴剪贴板图片": Pastes an image from UIPasteboard.
   • "从相册临时选图": Opens the system out-of-process PhotosPicker to select an image without granting full Photo Library permissions.
-- Drag the inserted sticker to reposition it, pinch or drag its corner handles to resize, and tap outside the sticker to lock it onto the canvas (long-press any locked sticker to re-select/adjust or delete it).
+- Drag the inserted sticker to reposition it and drag its corner handles to resize, then tap the floating "✓ 完成" button (or tap outside the sticker / begin writing with Apple Pencil) to lock it onto the canvas, or tap "🗑️ 删此图" on the sticker overlay to remove it (long-press any locked sticker to re-select, adjust, or delete it).
 - Tap the red "🗑️ 销毁" button at the right end of the top bar: all ink strokes, stickers, undo/redo history, and any temporary capture file are wiped immediately without confirmation and with zero writes to the Photo Library.
 
 2. Shortcuts (AppIntents) Review Path:
@@ -46,7 +46,7 @@ FlashScratch is a zero-trace, pure in-memory infinite scratchpad for iPadOS desi
   1. 直接启动 App 进入纯白无限草稿纸，可用手指或 Apple Pencil 直接书写；
   2. 首次检测到 Apple Pencil 书写时，单次会话自动切换为「✏️ 仅笔」模式（单指拖动、双指缩放、Pencil 书写），可随时在顶部胶囊栏切回「🖐️ 触控+笔」；
   3. 点击顶部「📋 贴图」（窄屏为 `📋` 图标），可选择「粘贴剪贴板图片」或通过系统 `PhotosPicker`「从相册临时选图」；
-  4. 拖动/缩放贴图，点击空白处锁定（长按可重新选中/删除）；
+  4. 单指拖动贴图位置、拖拽四角控制点调整大小，点击悬浮胶囊「✓ 完成」（或点击空白处 / 用 Apple Pencil 直接书写）锁定贴图，或点击「🗑️ 删此图」删除该贴图（长按已锁定贴图可重新选中调整或删除）；
   5. 点击顶部红色「🗑️ 销毁」，立即清空所有笔迹、贴图、撤销栈与临时缓存，且不向系统相册写入任何内容。
 - **快捷指令（AppIntents）审核路径**：
   1. 在系统「快捷指令」App 中创建两步指令：`截取屏幕`（`Take Screenshot`，建议关闭「显示预览」）→ `在 FlashScratch 中打开截图`（`Open Screenshot in FlashScratch`）；
