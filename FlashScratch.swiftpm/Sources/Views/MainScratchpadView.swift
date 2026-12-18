@@ -1,4 +1,3 @@
-import Photos
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -64,12 +63,15 @@ struct MainScratchpadView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: store.toastMessage)
-        .task(id: store.toastMessage) { [store] in
-            guard let activeMessage = store.toastMessage else {
+        .task(id: store.toastRevision) { [store] in
+            let capturedRevision = store.toastRevision
+            guard store.toastMessage != nil else {
                 return
             }
             try? await Task.sleep(for: .seconds(1.5))
-            guard !Task.isCancelled, store.toastMessage == activeMessage else {
+            guard !Task.isCancelled,
+                  store.toastRevision == capturedRevision,
+                  store.toastMessage != nil else {
                 return
             }
             withAnimation(.easeOut(duration: 0.2)) {
@@ -84,6 +86,10 @@ struct MainScratchpadView: View {
         )
         .onChange(of: selectedPhotoItem) { _, newItem in
             handleSelectedPhotoItem(newItem)
+        }
+        .onChange(of: store.resetGeneration) { _, _ in
+            photoLoadTask?.cancel()
+            photoLoadTask = nil
         }
         .onDisappear {
             photoLoadTask?.cancel()
@@ -106,6 +112,7 @@ struct MainScratchpadView: View {
                 Capsule()
                     .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
             )
+            .environment(\.colorScheme, .light)
             .shadow(color: .black.opacity(0.12), radius: 8, x: 0, y: 3)
     }
 
@@ -133,17 +140,17 @@ struct MainScratchpadView: View {
         selectedPhotoItem = nil
         photoLoadTask?.cancel()
         let store = self.store
-        let targetRect = self.visibleWorldRect
+        let startGeneration = store.resetGeneration
         photoLoadTask = Task { @MainActor in
             let data = try? await item.loadTransferable(type: Data.self)
-            guard !Task.isCancelled else {
+            guard !Task.isCancelled, store.resetGeneration == startGeneration else {
                 return
             }
             guard let data, let image = CaptureStorage.decodeAndDownsample(data: data) else {
                 store.toastMessage = "无法读取所选图片，当前草稿已保留"
                 return
             }
-            store.insertSticker(image, visibleWorldRect: targetRect)
+            store.insertSticker(image, visibleWorldRect: self.visibleWorldRect)
         }
     }
 

@@ -247,4 +247,21 @@ final class ScratchpadStoreTests: XCTestCase {
         XCTAssertEqual(store.stickers.count, 1)
         XCTAssertNotNil(store.toastMessage)
     }
+
+    func testToastRevisionIncrementsOnRepeatedNonNilToastsAndIgnoresNil() {
+        let store = ScratchpadStore()
+        XCTAssertEqual(store.toastRevision, 0)
+
+        store.toastMessage = "已销毁"
+        let firstRevision = store.toastRevision
+        XCTAssertEqual(firstRevision, 1)
+
+        // Assigning the exact same non-nil message again must bump toastRevision to reset auto-dismiss timer.
+        store.toastMessage = "已销毁"
+        XCTAssertEqual(store.toastRevision, 2)
+
+        // Clearing toastMessage to nil must not bump toastRevision.
+        store.toastMessage = nil
+        XCTAssertEqual(store.toastRevision, 2)
+    }
 }

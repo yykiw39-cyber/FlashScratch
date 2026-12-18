@@ -49,7 +49,7 @@ FlashScratch is a zero-trace, pure in-memory infinite scratchpad for iPadOS desi
   4. 单指拖动贴图位置、拖拽四角控制点调整大小，点击悬浮胶囊「✓ 完成」（或点击空白处 / 用 Apple Pencil 直接书写）锁定贴图，或点击「🗑️ 删此图」删除该贴图（长按已锁定贴图可重新选中调整或删除）；
   5. 点击顶部红色「🗑️ 销毁」，立即清空所有笔迹、贴图、撤销栈与临时缓存，且不向系统相册写入任何内容。
 - **快捷指令（AppIntents）审核路径**：
-  1. 在系统「快捷指令」App 中创建两步指令：`截取屏幕`（`Take Screenshot`，建议关闭「显示预览」）→ `在 FlashScratch 中打开截图`（`Open Screenshot in FlashScratch`）；
+  1. 在系统「快捷指令」App 中创建两步指令：`截取屏幕`（`Take Screenshot`，建议关闭「显示预览」）→ 搜索 `FlashScratch` 或 `Open Screenshot in FlashScratch` 添加 `Open Screenshot in FlashScratch`（当前未附带 `.lproj` / `.xcstrings` 中文本地化资源，中文 iPadOS 下仍会在 `FlashScratch` 分组中显示英文标题）；
   2. 运行快捷指令后自动拉起 FlashScratch 并载入截图，批注后点「🗑️ 销毁」即焚；
   3. App 内点击「⚡ 捷径设置」即可查看图文引导。
 - **权限与隐私说明**：
@@ -79,8 +79,8 @@ FlashScratch is a zero-trace, pure in-memory infinite scratchpad for iPadOS desi
   ```
   Verify `** TEST SUCCEEDED **` with 0 strict-concurrency warnings across all 5 test suites in `FlashScratchTests/`:
   - [ ] `CaptureStorageTests` (6 tests: single-read deletion, corrupted data rejection, 4096px downsample cap, missing-file nil, idempotent purge, AppIntent static contract)
-  - [ ] `InfiniteCanvasMathTests` (9 tests: 4-way expansion math, origin delta, centered sticker framing, `60pt` minimum clamp, edge threshold / zero-zoom guards, world/screen round-trip)
-  - [ ] `ScratchpadStoreTests` (10 tests: sticker insertion, incoming capture overwrite & undo reset, `clearAll` mid-edit, frame clamping, Pencil auto-switch toast, single-consume capture, origin shift undo preservation, selection/delete lifecycle, capture dir purge, invalid image guard)
+  - [ ] `InfiniteCanvasMathTests` (10 tests: 4-way expansion math, origin delta, centered sticker framing, `60pt` minimum clamp, edge threshold / zero-zoom / non-finite guards, world/screen round-trip)
+  - [ ] `ScratchpadStoreTests` (11 tests: sticker insertion, incoming capture overwrite & undo reset, `clearAll` mid-edit, frame clamping, Pencil auto-switch toast, single-consume capture, origin shift undo preservation, selection/delete lifecycle, capture dir purge, invalid image guard, toast revision increment)
   - [ ] `WorldUndoCoordinatorTests` (6 tests: origin-shifted undo/redo translation, reset, repeated shifts, duplicate commit guard, max history pruning, empty boundaries)
   - [ ] `SmokeTests` (2 tests: `NSPhotoLibraryAddUsageDescription` omitted, `UIBackgroundModes` excludes `screen-capture`/`audio`/`voip`, `UIRequiresFullScreen == false`)
 - [ ] **Built `Info.plist` Inspection:** Confirm final built app bundle contains zero `NSPhotoLibraryAddUsageDescription`, zero `UIBackgroundModes` screen-capture keys, and `UIRequiresFullScreen = false`.

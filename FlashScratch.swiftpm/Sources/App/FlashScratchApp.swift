@@ -20,13 +20,16 @@ struct FlashScratchApp: App {
                 store.consumePendingCaptureIfAvailable()
             }
             .task {
-                let arrivals = NotificationCenter.default.notifications(named: .flashScratchPendingCaptureDidArrive)
+                var iterator = NotificationCenter.default.notifications(named: .flashScratchPendingCaptureDidArrive)
                     .map { _ in () }
-                for await _ in arrivals {
-                    guard isViewportReady else {
-                        continue
-                    }
+                    .makeAsyncIterator()
+                if isViewportReady {
                     store.consumePendingCaptureIfAvailable()
+                }
+                while !Task.isCancelled, await iterator.next() != nil {
+                    if isViewportReady {
+                        store.consumePendingCaptureIfAvailable()
+                    }
                 }
             }
         }

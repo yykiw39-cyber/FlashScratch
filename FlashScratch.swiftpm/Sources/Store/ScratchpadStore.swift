@@ -16,7 +16,14 @@ final class ScratchpadStore {
     var pencilDetectedToastShown: Bool = false
     var resetGeneration: UUID = UUID()
     var latestViewportSize: CGSize = CGSize(width: 1024, height: 768)
-    var toastMessage: String?
+    var toastMessage: String? {
+        didSet {
+            if toastMessage != nil {
+                toastRevision &+= 1
+            }
+        }
+    }
+    private(set) var toastRevision: Int = 0
 
     var canClear: Bool {
         !stickers.isEmpty || !drawing.strokes.isEmpty

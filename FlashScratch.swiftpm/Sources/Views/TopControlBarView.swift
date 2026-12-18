@@ -267,6 +267,7 @@ struct TopControlBarView: View {
                     Capsule()
                         .fill(store.canClear ? Color.red : Color.red.opacity(0.12))
                 )
+                .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .disabled(!store.canClear)

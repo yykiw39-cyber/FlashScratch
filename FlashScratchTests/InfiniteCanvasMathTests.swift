@@ -192,4 +192,118 @@ final class InfiniteCanvasMathTests: XCTestCase {
         XCTAssertNotEqual(item1, itemLocked)
         XCTAssertNotEqual(item1, itemDifferentImage)
     }
+
+    func testAllMathFunctionsGuardNonFiniteInputs() {
+        let validPoint = CGPoint(x: 1500, y: 1500)
+        let validSize = CGSize(width: 1000, height: 800)
+        let validRect = CGRect(x: 1500, y: 1600, width: 1000, height: 800)
+
+        XCTAssertEqual(
+            InfiniteCanvasMath.initialCenteredContentOffset(
+                canvasSize: CGSize(width: .nan, height: 4000),
+                viewportSize: validSize,
+                zoomScale: 1.0
+            ),
+            .zero
+        )
+        XCTAssertEqual(
+            InfiniteCanvasMath.initialCenteredContentOffset(
+                canvasSize: CGSize(width: 4000, height: 4000),
+                viewportSize: CGSize(width: 1000, height: .infinity),
+                zoomScale: 1.0
+            ),
+            .zero
+        )
+
+        XCTAssertNil(
+            InfiniteCanvasMath.expandIfNeeded(
+                contentOffset: CGPoint(x: .nan, y: 100),
+                contentSize: InfiniteCanvasMath.initialCanvasSize,
+                viewportSize: validSize,
+                zoomScale: 1.0
+            )
+        )
+        XCTAssertNil(
+            InfiniteCanvasMath.expandIfNeeded(
+                contentOffset: validPoint,
+                contentSize: CGSize(width: .infinity, height: 4000),
+                viewportSize: validSize,
+                zoomScale: 1.0
+            )
+        )
+        XCTAssertNil(
+            InfiniteCanvasMath.expandIfNeeded(
+                contentOffset: validPoint,
+                contentSize: InfiniteCanvasMath.initialCanvasSize,
+                viewportSize: CGSize(width: 1000, height: .nan),
+                zoomScale: 1.0
+            )
+        )
+
+        XCTAssertEqual(
+            InfiniteCanvasMath.centeredStickerFrame(
+                imageSize: CGSize(width: .infinity, height: 100),
+                visibleWorldRect: validRect,
+                fillRatio: 0.6
+            ),
+            .zero
+        )
+        XCTAssertEqual(
+            InfiniteCanvasMath.centeredStickerFrame(
+                imageSize: CGSize(width: 400, height: 300),
+                visibleWorldRect: CGRect(x: .nan, y: 0, width: 1000, height: 800),
+                fillRatio: 0.6
+            ),
+            .zero
+        )
+
+        XCTAssertEqual(
+            InfiniteCanvasMath.clampedStickerFrame(
+                CGRect(x: .nan, y: 20, width: 100, height: 100),
+                aspectRatio: 1.0
+            ),
+            .zero
+        )
+        XCTAssertEqual(
+            InfiniteCanvasMath.clampedStickerFrame(
+                CGRect(x: 10, y: 20, width: 15, height: 25),
+                aspectRatio: .nan
+            ),
+            CGRect(x: 10, y: 20, width: 60, height: 60)
+        )
+
+        XCTAssertEqual(
+            InfiniteCanvasMath.visibleWorldRect(
+                contentOffset: CGPoint(x: .nan, y: 0),
+                viewportSize: validSize,
+                zoomScale: 1.0
+            ),
+            .zero
+        )
+        XCTAssertEqual(
+            InfiniteCanvasMath.visibleWorldRect(
+                contentOffset: validPoint,
+                viewportSize: CGSize(width: 1000, height: .nan),
+                zoomScale: 1.0
+            ),
+            .zero
+        )
+
+        XCTAssertEqual(
+            InfiniteCanvasMath.worldToScreen(
+                CGRect(x: .nan, y: 0, width: 100, height: 100),
+                contentOffset: validPoint,
+                zoomScale: 1.0
+            ),
+            .zero
+        )
+        XCTAssertEqual(
+            InfiniteCanvasMath.worldToScreen(
+                validRect,
+                contentOffset: CGPoint(x: 0, y: .infinity),
+                zoomScale: 1.0
+            ),
+            .zero
+        )
+    }
 }

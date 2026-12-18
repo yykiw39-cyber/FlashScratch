@@ -14,7 +14,27 @@ jobs:
 
       - name: Select Xcode
         run: |
-          XCODE_APP=$(ls -d /Applications/Xcode_16*.app /Applications/Xcode.app 2>/dev/null | tail -n 1)
+          XCODE_APP=""
+          BEST_VER=""
+          for candidate in /Applications/Xcode*.app /Applications/Xcode.app; do
+            [ -d "$candidate/Contents/Developer" ] || continue
+            VER=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$candidate/Contents/Info.plist" 2>/dev/null || true)
+            if [ -z "$XCODE_APP" ]; then
+              XCODE_APP="$candidate"
+              BEST_VER="$VER"
+            elif [ -n "$VER" ]; then
+              if [ -z "$BEST_VER" ]; then
+                XCODE_APP="$candidate"
+                BEST_VER="$VER"
+              else
+                HIGHEST=$(printf '%s\n%s\n' "$BEST_VER" "$VER" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1 || true)
+                if [ "$HIGHEST" = "$VER" ] && [ "$VER" != "$BEST_VER" ]; then
+                  XCODE_APP="$candidate"
+                  BEST_VER="$VER"
+                fi
+              fi
+            fi
+          done
           if [ -n "$XCODE_APP" ]; then
             sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           fi
@@ -35,15 +55,20 @@ jobs:
       - name: Run unit tests on iPad Simulator
         run: |
           SIM_ID=$(python3 -c '
-          import json, subprocess
+          import json, re, subprocess
           data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
-          ipads = [
-              (runtime, d["name"], d["udid"])
-              for runtime, devs in data.get("devices", {}).items()
-              if "iOS" in runtime
-              for d in devs
-              if "iPad" in d.get("name", "") and d.get("isAvailable", False)
-          ]
+          ipads = []
+          for runtime, devs in data.get("devices", {}).items():
+              m = re.match(r"^com\.apple\.CoreSimulator\.SimRuntime\.iOS-(\d+)(?:-(\d+))?", runtime)
+              if not m:
+                  continue
+              version = (int(m.group(1)), int(m.group(2) or 0))
+              if version[0] < 18:
+                  continue
+              for d in devs:
+                  if "iPad" in d.get("name", "") and d.get("isAvailable", False):
+                      ipads.append((version, d["name"], d["udid"]))
+          ipads.sort(key=lambda x: (x[0], x[1]))
           preferred = [x for x in ipads if "Pro 13-inch" in x[1]] or ipads
           print(preferred[-1][2] if preferred else "")
           ')

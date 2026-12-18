@@ -23,14 +23,18 @@ enum InfiniteCanvasMath {
         viewportSize: CGSize,
         zoomScale: CGFloat
     ) -> CGPoint {
-        guard zoomScale > 0, zoomScale.isFinite else {
+        guard isFinite(canvasSize),
+              isFinite(viewportSize),
+              zoomScale.isFinite,
+              zoomScale > 0 else {
             return .zero
         }
         let scaledWidth = max(0, canvasSize.width) * zoomScale
         let scaledHeight = max(0, canvasSize.height) * zoomScale
         let offsetX = max(0, (scaledWidth - max(0, viewportSize.width)) / 2)
         let offsetY = max(0, (scaledHeight - max(0, viewportSize.height)) / 2)
-        return CGPoint(x: offsetX, y: offsetY)
+        let result = CGPoint(x: offsetX, y: offsetY)
+        return isFinite(result) ? result : .zero
     }
 
     /// Expands the canvas by `expansionChunk` along any edge within `edgeThreshold` in unscaled world units.
@@ -40,8 +44,11 @@ enum InfiniteCanvasMath {
         viewportSize: CGSize,
         zoomScale: CGFloat
     ) -> CanvasExpansionResult? {
-        guard zoomScale > 0,
+        guard isFinite(contentOffset),
+              isFinite(contentSize),
+              isFinite(viewportSize),
               zoomScale.isFinite,
+              zoomScale > 0,
               contentSize.width > 0,
               contentSize.height > 0,
               viewportSize.width >= 0,
@@ -57,6 +64,9 @@ enum InfiniteCanvasMath {
             width: viewportSize.width / zoomScale,
             height: viewportSize.height / zoomScale
         )
+        guard isFinite(unscaledOrigin), isFinite(unscaledViewport) else {
+            return nil
+        }
 
         let expandLeft = unscaledOrigin.x < edgeThreshold
         let expandTop = unscaledOrigin.y < edgeThreshold
@@ -83,6 +93,9 @@ enum InfiniteCanvasMath {
             x: contentOffset.x + originDelta.x * zoomScale,
             y: contentOffset.y + originDelta.y * zoomScale
         )
+        guard isFinite(newContentSize), isFinite(newContentOffset) else {
+            return nil
+        }
 
         return CanvasExpansionResult(
             newContentSize: newContentSize,
@@ -97,13 +110,18 @@ enum InfiniteCanvasMath {
         visibleWorldRect: CGRect,
         fillRatio: CGFloat
     ) -> CGRect {
-        let visible = visibleWorldRect.standardized
-        guard imageSize.width > 0,
+        guard isFinite(imageSize),
+              isFinite(visibleWorldRect),
+              fillRatio.isFinite,
+              imageSize.width > 0,
               imageSize.height > 0,
+              fillRatio > 0 else {
+            return .zero
+        }
+        let visible = visibleWorldRect.standardized
+        guard isFinite(visible),
               visible.width > 0,
-              visible.height > 0,
-              fillRatio > 0,
-              fillRatio.isFinite else {
+              visible.height > 0 else {
             return .zero
         }
 
@@ -112,17 +130,20 @@ enum InfiniteCanvasMath {
         let fitScale = min(targetWidth / imageSize.width, targetHeight / imageSize.height)
         let fittedWidth = imageSize.width * fitScale
         let fittedHeight = imageSize.height * fitScale
-
-        return CGRect(
+        let result = CGRect(
             x: visible.midX - fittedWidth / 2,
             y: visible.midY - fittedHeight / 2,
             width: fittedWidth,
             height: fittedHeight
         )
+        return isFinite(result) ? result : .zero
     }
 
     /// Clamps a proposed sticker frame to `>= minimumStickerDimension` on both axes while preserving aspect ratio.
     static func clampedStickerFrame(_ proposed: CGRect, aspectRatio: CGFloat?) -> CGRect {
+        guard isFinite(proposed) else {
+            return .zero
+        }
         let baseOrigin = proposed.origin
         guard let ratio = aspectRatio, ratio > 0, ratio.isFinite else {
             return CGRect(
@@ -139,13 +160,13 @@ enum InfiniteCanvasMath {
             height = minimumStickerDimension
             width = height * ratio
         }
-
-        return CGRect(
+        let result = CGRect(
             x: baseOrigin.x,
             y: baseOrigin.y,
             width: width,
             height: height
         )
+        return isFinite(result) ? result : .zero
     }
 
     /// Converts scroll `contentOffset` and `viewportSize` into the active unscaled world rectangle.
@@ -154,15 +175,19 @@ enum InfiniteCanvasMath {
         viewportSize: CGSize,
         zoomScale: CGFloat
     ) -> CGRect {
-        guard zoomScale > 0, zoomScale.isFinite else {
+        guard isFinite(contentOffset),
+              isFinite(viewportSize),
+              zoomScale.isFinite,
+              zoomScale > 0 else {
             return .zero
         }
-        return CGRect(
+        let result = CGRect(
             x: contentOffset.x / zoomScale,
             y: contentOffset.y / zoomScale,
             width: max(0, viewportSize.width) / zoomScale,
             height: max(0, viewportSize.height) / zoomScale
         )
+        return isFinite(result) ? result : .zero
     }
 
     /// Projects an unscaled world rectangle into screen/viewport coordinates for overlay positioning.
@@ -171,14 +196,30 @@ enum InfiniteCanvasMath {
         contentOffset: CGPoint,
         zoomScale: CGFloat
     ) -> CGRect {
-        guard zoomScale > 0, zoomScale.isFinite else {
+        guard isFinite(rect),
+              isFinite(contentOffset),
+              zoomScale.isFinite,
+              zoomScale > 0 else {
             return .zero
         }
-        return CGRect(
+        let result = CGRect(
             x: rect.origin.x * zoomScale - contentOffset.x,
             y: rect.origin.y * zoomScale - contentOffset.y,
             width: rect.width * zoomScale,
             height: rect.height * zoomScale
         )
+        return isFinite(result) ? result : .zero
+    }
+
+    private static func isFinite(_ point: CGPoint) -> Bool {
+        point.x.isFinite && point.y.isFinite
+    }
+
+    private static func isFinite(_ size: CGSize) -> Bool {
+        size.width.isFinite && size.height.isFinite
+    }
+
+    private static func isFinite(_ rect: CGRect) -> Bool {
+        !rect.isNull && !rect.isInfinite && isFinite(rect.origin) && isFinite(rect.size)
     }
 }

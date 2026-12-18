@@ -7,10 +7,21 @@ extension Notification.Name {
 }
 
 /// Errors raised while validating or persisting temporary pending screenshot captures.
-enum CaptureStorageError: Error, Equatable {
+enum CaptureStorageError: LocalizedError, Equatable {
     case emptyData
     case invalidImageData
     case writeFailed
+
+    var errorDescription: String? {
+        switch self {
+        case .emptyData:
+            return "No screenshot image data was received."
+        case .invalidImageData:
+            return "The incoming screenshot data is not a valid image."
+        case .writeFailed:
+            return "Unable to stage the temporary screenshot file."
+        }
+    }
 }
 
 /// Manages zero-trace temporary storage and bounded ImageIO decoding for incoming captures.
@@ -18,6 +29,7 @@ enum CaptureStorage {
     static let maxImagePixelDimension: CGFloat = 4096
 
     private static let pendingCaptureFileName = "pending_capture.tmp"
+    private static let ioLock = NSLock()
 
     /// Returns the single-slot temporary file URL used for pending screenshot handoff.
     static func tempFileURL(in directory: URL = FileManager.default.temporaryDirectory) -> URL {
@@ -36,6 +48,9 @@ enum CaptureStorage {
             throw CaptureStorageError.invalidImageData
         }
 
+        ioLock.lock()
+        defer { ioLock.unlock() }
+
         let url = tempFileURL(in: directory)
         do {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -49,14 +64,20 @@ enum CaptureStorage {
     static func consumePendingCapture(
         in directory: URL = FileManager.default.temporaryDirectory
     ) -> UIImage? {
-        let url = tempFileURL(in: directory)
-        guard FileManager.default.fileExists(atPath: url.path) else {
-            return nil
-        }
-        defer {
-            try? FileManager.default.removeItem(at: url)
-        }
-        guard let data = try? Data(contentsOf: url) else {
+        let data: Data? = {
+            ioLock.lock()
+            defer { ioLock.unlock() }
+
+            let url = tempFileURL(in: directory)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                return nil
+            }
+            defer {
+                try? FileManager.default.removeItem(at: url)
+            }
+            return try? Data(contentsOf: url)
+        }()
+        guard let data else {
             return nil
         }
         return decodeAndDownsample(data: data)
@@ -110,6 +131,9 @@ enum CaptureStorage {
 
     /// Removes any lingering temporary capture file from `directory`.
     static func purgeTemporaryCaptures(in directory: URL = FileManager.default.temporaryDirectory) {
+        ioLock.lock()
+        defer { ioLock.unlock() }
+
         let url = tempFileURL(in: directory)
         guard FileManager.default.fileExists(atPath: url.path) else {
             return

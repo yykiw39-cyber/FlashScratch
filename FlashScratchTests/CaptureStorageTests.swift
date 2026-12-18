@@ -39,6 +39,9 @@ final class CaptureStorageTests: XCTestCase {
         XCTAssertThrowsError(try CaptureStorage.writePendingCapture(data: Data([0x00, 0xFF, 0x13]), in: tempDir)) { error in
             XCTAssertEqual(error as? CaptureStorageError, .invalidImageData)
         }
+        XCTAssertFalse(CaptureStorageError.emptyData.errorDescription?.isEmpty ?? true)
+        XCTAssertFalse(CaptureStorageError.invalidImageData.errorDescription?.isEmpty ?? true)
+        XCTAssertFalse(CaptureStorageError.writeFailed.errorDescription?.isEmpty ?? true)
     }
 
     func testDecodeAndDownsampleCapsLargeImagesAtMaxDimension() {

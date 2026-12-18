@@ -71,8 +71,8 @@ struct ShortcutSetupSheetView: View {
 
                 shortcutActionPill(
                     icon: "square.and.pencil",
-                    title: "在 FlashScratch 中打开截图",
-                    subtitle: "参数保持默认「屏幕截图」（Open Screenshot in FlashScratch）"
+                    title: "Open Screenshot in FlashScratch",
+                    subtitle: "中文系统若未显示中文标题，搜索「FlashScratch」或「Open Screenshot in FlashScratch」即可找到，参数保持默认「屏幕截图」"
                 )
             }
 

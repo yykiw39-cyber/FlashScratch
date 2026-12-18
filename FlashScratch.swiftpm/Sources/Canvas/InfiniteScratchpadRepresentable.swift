@@ -42,10 +42,16 @@ struct InfiniteScratchpadRepresentable: UIViewRepresentable {
     }
 }
 
+/// Custom `PKCanvasView` subclass disabling UIKit's responder-chain `UndoManager` so `WorldUndoCoordinator` stays sole undo source.
+@MainActor
+private final class ScratchpadCanvasView: PKCanvasView {
+    override var undoManager: UndoManager? { nil }
+}
+
 /// Root UIKit container stacking the sticker stage, transparent PencilKit canvas, and active selection overlay.
 final class ScratchpadContainerView: UIView {
     fileprivate let stickerStageView = StickerStageView()
-    let canvasView = PKCanvasView()
+    let canvasView: PKCanvasView = ScratchpadCanvasView()
     fileprivate let selectionOverlayView = StickerSelectionOverlayView()
 
     var onAttachedToWindow: (() -> Void)?
@@ -109,7 +115,6 @@ final class ScratchpadContainerView: UIView {
         canvasView.minimumZoomScale = InfiniteCanvasMath.minZoomScale
         canvasView.maximumZoomScale = InfiniteCanvasMath.maxZoomScale
         canvasView.contentSize = InfiniteCanvasMath.initialCanvasSize
-        canvasView.allowsUndo = false
         canvasView.alwaysBounceHorizontal = true
         canvasView.alwaysBounceVertical = true
         canvasView.bouncesZoom = true
@@ -318,9 +323,24 @@ final class Coordinator: NSObject,
         if let pencilInteraction {
             canvasView.removeInteraction(pencilInteraction)
         }
+        pencilInteraction?.delegate = nil
+        pencilInteraction = nil
+        pencilDetectorGesture?.onPencilTouchBegan = nil
+        pencilDetectorGesture?.onPencilTouchEnded = nil
+        pencilDetectorGesture?.delegate = nil
+        pencilDetectorGesture = nil
+        longPressGesture?.delegate = nil
+        longPressGesture = nil
+        tapToCommitGesture?.delegate = nil
+        tapToCommitGesture = nil
         canvasView.delegate = nil
         containerView.onAttachedToWindow = nil
         containerView.onLayoutDidChange = nil
+        containerView.selectionOverlayView.onInteractionBegan = nil
+        containerView.selectionOverlayView.onUpdateFrame = nil
+        containerView.selectionOverlayView.onCommit = nil
+        containerView.selectionOverlayView.onDelete = nil
+        containerView.selectionOverlayView.updateObscuredFrame(.zero)
     }
 
     // MARK: - PKCanvasViewDelegate & UIScrollViewDelegate
@@ -404,11 +424,7 @@ final class Coordinator: NSObject,
             if isInUnsafeStateMutationContext {
                 scheduleDeferredLayoutExpansion()
             } else {
-                for _ in 0..<4 {
-                    if !expandCanvasIfNeeded(in: containerView, store: store) {
-                        break
-                    }
-                }
+                expandCanvasRepeatedly(in: containerView, store: store)
             }
         }
         syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
@@ -422,7 +438,17 @@ final class Coordinator: NSObject,
         recordObservedTool(newTool)
     }
 
+    func toolPickerFramesObscuredDidChange(_ toolPicker: PKToolPicker) {
+        guard let containerView, containerView.window != nil else {
+            return
+        }
+        syncToolPickerObscuredFrame(in: containerView)
+    }
+
     func toolPickerVisibilityDidChange(_ toolPicker: PKToolPicker) {
+        if let containerView, containerView.window != nil {
+            syncToolPickerObscuredFrame(in: containerView)
+        }
         guard !isSyncingToolPicker,
               let containerView,
               containerView.window != nil,
@@ -650,11 +676,13 @@ final class Coordinator: NSObject,
         if !hasCompletedInitialLayout {
             applyInitialCenteredViewport(in: canvasView)
             hasCompletedInitialLayout = true
+            syncToolPickerObscuredFrame(in: containerView)
             syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
         } else {
             if !canvasView.isZooming, !canvasView.isZoomBouncing {
                 scheduleDeferredLayoutExpansion()
             }
+            syncToolPickerObscuredFrame(in: containerView)
             syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: false)
         }
     }
@@ -677,18 +705,27 @@ final class Coordinator: NSObject,
                   !containerView.canvasView.isZoomBouncing else {
                 return
             }
-            var didExpand = false
-            for _ in 0..<4 {
-                if self.expandCanvasIfNeeded(in: containerView, store: store) {
-                    didExpand = true
-                } else {
-                    break
-                }
-            }
-            if didExpand {
+            if self.expandCanvasRepeatedly(in: containerView, store: store) {
                 self.syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
             }
         }
+    }
+
+    @discardableResult
+    private func expandCanvasRepeatedly(
+        in containerView: ScratchpadContainerView,
+        store: ScratchpadStore,
+        maxPasses: Int = 10
+    ) -> Bool {
+        var didExpand = false
+        for _ in 0..<maxPasses {
+            if expandCanvasIfNeeded(in: containerView, store: store) {
+                didExpand = true
+            } else {
+                break
+            }
+        }
+        return didExpand
     }
 
     private func applyInitialCenteredViewport(in canvasView: PKCanvasView) {
@@ -794,14 +831,14 @@ final class Coordinator: NSObject,
         let contentOffset = canvasView.contentOffset
         let zoomScale = canvasView.zoomScale
 
-        containerView.stickerStageView.syncTransform(
-            contentOffset: contentOffset,
-            zoomScale: zoomScale,
-            worldCanvasSize: worldCanvasSize
-        )
-
         if let store {
             syncStickersAndOverlay(in: containerView, store: store)
+        } else {
+            containerView.stickerStageView.syncTransform(
+                contentOffset: contentOffset,
+                zoomScale: zoomScale,
+                worldCanvasSize: worldCanvasSize
+            )
         }
 
         let newVisibleRect = InfiniteCanvasMath.visibleWorldRect(
@@ -874,11 +911,17 @@ final class Coordinator: NSObject,
             } else {
                 scheduleToolPickerActivationRetry()
             }
+            if let containerView {
+                syncToolPickerObscuredFrame(in: containerView)
+            }
         } else {
             toolPickerRetryTask?.cancel()
             toolPickerRetryTask = nil
             toolPicker.setVisible(false, forFirstResponder: canvasView)
             lastAppliedToolPickerVisible = false
+            if let containerView {
+                syncToolPickerObscuredFrame(in: containerView)
+            }
         }
     }
 
@@ -919,6 +962,26 @@ final class Coordinator: NSObject,
             canvasView.becomeFirstResponder()
         }
         toolPicker.setVisible(true, forFirstResponder: canvasView)
+        if let containerView {
+            syncToolPickerObscuredFrame(in: containerView)
+        }
+    }
+
+    private func syncToolPickerObscuredFrame(in containerView: ScratchpadContainerView) {
+        let obscured = toolPicker.frameObscured(in: containerView)
+        let validObscured: CGRect
+        if toolPicker.isVisible,
+           !obscured.isNull,
+           !obscured.isEmpty,
+           obscured.origin.x.isFinite,
+           obscured.origin.y.isFinite,
+           obscured.size.width.isFinite,
+           obscured.size.height.isFinite {
+            validObscured = obscured
+        } else {
+            validObscured = .zero
+        }
+        containerView.selectionOverlayView.updateObscuredFrame(validObscured)
     }
 
     private func ensureToolPickerVisible(for canvasView: PKCanvasView) {
@@ -1230,6 +1293,7 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
     private var selectedItem: StickerImageItem?
     private var activeScreenFrame: CGRect = .zero
     private var currentZoomScale: CGFloat = 1.0
+    private var obscuredFrame: CGRect = .zero
 
     private var activeDragMode: DragMode?
     private var dragStartWorldFrame: CGRect = .zero
@@ -1280,6 +1344,27 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
             return
         }
         dragStartWorldFrame = dragStartWorldFrame.offsetBy(dx: delta.x, dy: delta.y)
+    }
+
+    func updateObscuredFrame(_ frame: CGRect) {
+        let sanitized: CGRect
+        if !frame.isNull,
+           !frame.isEmpty,
+           frame.origin.x.isFinite,
+           frame.origin.y.isFinite,
+           frame.size.width.isFinite,
+           frame.size.height.isFinite {
+            sanitized = frame
+        } else {
+            sanitized = .zero
+        }
+        guard obscuredFrame != sanitized else {
+            return
+        }
+        obscuredFrame = sanitized
+        if selectedItem != nil {
+            layoutOverlayChrome()
+        }
     }
 
     override func layoutSubviews() {
@@ -1389,10 +1474,13 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
             addSubview(handleView)
         }
 
+        actionBar.overrideUserInterfaceStyle = .light
         actionBar.layer.cornerRadius = 16
         actionBar.clipsToBounds = true
         actionBar.layer.borderWidth = 0.5
-        actionBar.layer.borderColor = UIColor.separator.cgColor
+        actionBar.layer.borderColor = UIColor.separator
+            .resolvedColor(with: UITraitCollection(userInterfaceStyle: .light))
+            .cgColor
 
         doneButton.configuration = Self.makeActionButtonConfiguration(
             title: "✓ 完成",
@@ -1452,7 +1540,11 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
 
         let margin: CGFloat = 12
         let topLimit = max(margin, safeAreaInsets.top + 64)
-        let bottomLimit = max(topLimit, bounds.height - safeAreaInsets.bottom - barSize.height - margin)
+        var effectiveBottomEdge = bounds.height - safeAreaInsets.bottom - margin
+        if obscuredFrame.height > 0, obscuredFrame.origin.y > bounds.height * 0.5 {
+            effectiveBottomEdge = min(effectiveBottomEdge, obscuredFrame.origin.y - margin)
+        }
+        let bottomLimit = max(topLimit, effectiveBottomEdge - barSize.height)
 
         let preferredAboveY = activeScreenFrame.minY - barSize.height - Self.actionBarSpacing
         let preferredBelowY = activeScreenFrame.maxY + Self.actionBarSpacing

@@ -95,7 +95,7 @@ FlashScratch/
 
 如果你需要把完整带 `AppIntents` 的版本安装到自己的 iPad 日常看课使用，或正式上架 App Store：
 
-1. 注册 **Apple Developer Program**（个人开发者账号，年费 \$99）并在 [App Store Connect](https://appstoreconnect.apple.com/) 创建 App（Bundle ID 对应 `project.yml` 中的 `com.flashscratch.app`，也可按需修改为你的唯一 Bundle ID）。
+1. 注册 **Apple Developer Program**（个人开发者账号，年费 $99）并在 [App Store Connect](https://appstoreconnect.apple.com/) 创建 App（Bundle ID 对应 `project.yml` 中的 `com.flashscratch.app`，也可按需修改为你的唯一 Bundle ID）。
 2. 在 App Store Connect 生成 **App Store Connect API Key**（`.p8`）以及分发证书（可通过 GitHub Actions + Fastlane Match 或在云端 Mac workflow 中配置 Secrets）。
 3. 可基于现有 `.github/workflows/ios-ci.yml` 增加打包 Job，或使用 **Xcode Cloud**：在 `macos-latest` 上先运行 `xcodegen generate`，再执行 `xcodebuild archive` 与 `xcodebuild -exportArchive` 导出 `.ipa` 并上传至 App Store Connect。
 4. 上传后在 iPad 上安装免费 **TestFlight** App，即可下载包含完整 **AppIntents（快捷指令）** 的签名版 FlashScratch；若需公开发布，提交审核时可直接复制 [`docs/superpowers/plans/REVIEW_NOTES.md`](docs/superpowers/plans/REVIEW_NOTES.md) 中的英文审核备注。
@@ -111,7 +111,7 @@ FlashScratch/
 1. 打开 iPad 系统自带的 **「快捷指令（Shortcuts）」** App，点击右上角 **+** 新建快捷指令。
 2. 添加第 1 个动作：**`截取屏幕`**（英文系统搜索 `Take Screenshot`）。
    - **强烈建议**：点开 `截取屏幕` 右侧的展开箭头，**关闭「显示预览（Show Preview）」**。关闭后截屏不会弹出系统编辑框，也不会存入系统相册。
-3. 添加第 2 个动作：搜索 FlashScratch 并选择 **`在 FlashScratch 中打开截图`**（英文动作名：`Open Screenshot in FlashScratch`），参数保持默认的「屏幕截图」。
+3. 添加第 2 个动作：搜索 **`FlashScratch`** 或 **`Open Screenshot in FlashScratch`** 并选择 **`Open Screenshot in FlashScratch`**（当前版本未附带 `.lproj` / `.xcstrings` 中文本地化资源，中文 iPadOS 的「快捷指令」App 中也会在 `FlashScratch` 分组下显示英文标题 `Open Screenshot in FlashScratch`），参数保持默认的「屏幕截图」。
 4. 顺手可给指令改名为 `瞬时演算` 或 `截屏算题`。
 
 ### 第 2 步：绑定最顺手的触发方式（三选一）
