@@ -51,6 +51,7 @@ final class ScratchpadContainerView: UIView {
     var onAttachedToWindow: (() -> Void)?
     var onLayoutDidChange: (() -> Void)?
 
+    private(set) var isLayingOutSubviews = false
     private var lastLaidOutSize: CGSize = .zero
 
     override init(frame: CGRect) {
@@ -71,6 +72,8 @@ final class ScratchpadContainerView: UIView {
     }
 
     override func layoutSubviews() {
+        isLayingOutSubviews = true
+        defer { isLayingOutSubviews = false }
         super.layoutSubviews()
         let currentSize = bounds.size
         guard currentSize.width > 0, currentSize.height > 0 else {
@@ -150,19 +153,29 @@ final class Coordinator: NSObject,
     private var hasCompletedInitialLayout = false
     private var hasConfiguredInteractions = false
     private var sawPencilTouch = false
+    private var pencilToolStrokeInProgress = false
 
     private var isObservingToolPicker = false
     private var hasScheduledDeferredBindingSync = false
+    private var hasScheduledLayoutExpansion = false
     private var pendingToolPickerVisible: Bool?
     private var currentObservedTool: PKTool = PKInkingTool(.pen, color: .black, width: 3.5)
     private var previousTool: PKTool?
     private var lastNonEraserTool: PKTool = PKInkingTool(.pen, color: .black, width: 3.5)
     private var pendingVisibleWorldRect: CGRect?
+    private var lastPublishedVisibleWorldRect: CGRect?
+
+    private var visibleRectThrottleTask: Task<Void, Never>?
+    private var toolPickerRetryTask: Task<Void, Never>?
 
     private weak var longPressGesture: UILongPressGestureRecognizer?
     private weak var tapToCommitGesture: UITapGestureRecognizer?
     private weak var pencilDetectorGesture: PencilTouchObserverGestureRecognizer?
     private var pencilInteraction: UIPencilInteraction?
+
+    private var isInUnsafeStateMutationContext: Bool {
+        isUpdatingFromSwiftUI || isInLayoutPass || (containerView?.isLayingOutSubviews ?? false)
+    }
 
     func configure(
         containerView: ScratchpadContainerView,
@@ -180,10 +193,7 @@ final class Coordinator: NSObject,
 
         let canvasView = containerView.canvasView
         canvasView.delegate = self
-        currentObservedTool = canvasView.tool
-        if !(canvasView.tool is PKEraserTool) {
-            lastNonEraserTool = canvasView.tool
-        }
+        syncObservedToolsFromCanvas(canvasView)
 
         if !hasConfiguredInteractions {
             hasConfiguredInteractions = true
@@ -202,6 +212,14 @@ final class Coordinator: NSObject,
                 return
             }
             self.handleLayoutDidChange()
+        }
+
+        containerView.selectionOverlayView.onInteractionBegan = { [weak self] in
+            guard let canvasView = self?.containerView?.canvasView else {
+                return
+            }
+            // Stop scroll inertia before dragging/resizing so origin expansion cannot shift dragStartWorldFrame mid-gesture.
+            canvasView.setContentOffset(canvasView.contentOffset, animated: false)
         }
 
         containerView.selectionOverlayView.onUpdateFrame = { [weak self] stickerID, worldFrame, commitToUndo in
@@ -284,6 +302,12 @@ final class Coordinator: NSObject,
     }
 
     func teardown(containerView: ScratchpadContainerView) {
+        visibleRectThrottleTask?.cancel()
+        visibleRectThrottleTask = nil
+        toolPickerRetryTask?.cancel()
+        toolPickerRetryTask = nil
+        sawPencilTouch = false
+        pencilToolStrokeInProgress = false
         let canvasView = containerView.canvasView
         if isObservingToolPicker {
             toolPicker.setVisible(false, forFirstResponder: canvasView)
@@ -313,19 +337,25 @@ final class Coordinator: NSObject,
     }
 
     func canvasViewDidBeginUsingTool(_ canvasView: PKCanvasView) {
-        if sawPencilTouch, let store, store.selectedStickerID != nil {
-            store.commitStickerSelection()
-            if let containerView {
-                syncStickersAndOverlay(in: containerView, store: store)
+        if sawPencilTouch {
+            pencilToolStrokeInProgress = true
+            if let store, store.selectedStickerID != nil {
+                store.commitStickerSelection()
+                if let containerView {
+                    syncStickersAndOverlay(in: containerView, store: store)
+                }
             }
+        } else {
+            pencilToolStrokeInProgress = false
         }
     }
 
     func canvasViewDidEndUsingTool(_ canvasView: PKCanvasView) {
-        guard sawPencilTouch else {
+        guard sawPencilTouch || pencilToolStrokeInProgress else {
             return
         }
         sawPencilTouch = false
+        pencilToolStrokeInProgress = false
         store?.registerPencilStrokeIfNeeded()
     }
 
@@ -336,16 +366,34 @@ final class Coordinator: NSObject,
         if hasCompletedInitialLayout,
            !containerView.canvasView.isZooming,
            !containerView.canvasView.isZoomBouncing {
-            expandCanvasIfNeeded(in: containerView, store: store)
+            if isInUnsafeStateMutationContext {
+                scheduleDeferredLayoutExpansion()
+            } else {
+                expandCanvasIfNeeded(in: containerView, store: store)
+            }
         }
-        syncViewportDependents(in: containerView, store: store)
+        syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: false)
     }
 
     func scrollViewDidZoom(_ scrollView: UIScrollView) {
         guard !isAdjustingBounds, let containerView, let store else {
             return
         }
-        syncViewportDependents(in: containerView, store: store)
+        syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: false)
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        guard !decelerate, !isAdjustingBounds, let containerView, let store else {
+            return
+        }
+        syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        guard !isAdjustingBounds, let containerView, let store else {
+            return
+        }
+        syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
     }
 
     func scrollViewDidEndZooming(_ scrollView: UIScrollView, with view: UIView?, atScale scale: CGFloat) {
@@ -353,26 +401,25 @@ final class Coordinator: NSObject,
             return
         }
         if hasCompletedInitialLayout {
-            for _ in 0..<4 {
-                if !expandCanvasIfNeeded(in: containerView, store: store) {
-                    break
+            if isInUnsafeStateMutationContext {
+                scheduleDeferredLayoutExpansion()
+            } else {
+                for _ in 0..<4 {
+                    if !expandCanvasIfNeeded(in: containerView, store: store) {
+                        break
+                    }
                 }
             }
         }
-        syncViewportDependents(in: containerView, store: store)
+        syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
     }
 
     // MARK: - PKToolPickerObserver
 
-    func toolPickerSelectedToolDidChange(_ toolPicker: PKToolPicker) {
-        let newTool = toolPicker.selectedTool
-        if !newTool.isEqual(currentObservedTool) {
-            previousTool = currentObservedTool
-            currentObservedTool = newTool
-        }
-        if !(newTool is PKEraserTool) {
-            lastNonEraserTool = newTool
-        }
+    func toolPickerSelectedToolItemDidChange(_ toolPicker: PKToolPicker) {
+        let fallbackTool = containerView?.canvasView.tool ?? currentObservedTool
+        let newTool = resolvedTool(from: toolPicker.selectedToolItem, fallback: fallbackTool)
+        recordObservedTool(newTool)
     }
 
     func toolPickerVisibilityDidChange(_ toolPicker: PKToolPicker) {
@@ -383,6 +430,9 @@ final class Coordinator: NSObject,
             return
         }
         let nextVisible = toolPicker.isVisible
+        if !nextVisible {
+            syncObservedToolsFromCanvas(containerView.canvasView)
+        }
         lastAppliedToolPickerVisible = nextVisible
         desiredToolPickerVisible = nextVisible
         updateToolPickerVisibleBinding(nextVisible)
@@ -398,13 +448,22 @@ final class Coordinator: NSObject,
             return
         }
         switch UIPencilInteraction.preferredTapAction {
-        case .ignore:
+        case .ignore, .runSystemShortcut:
             return
         case .switchEraser:
+            // PKToolPicker natively handles double-tap tool switching while visible; only run fallback when hidden.
+            guard !toolPicker.isVisible else {
+                return
+            }
+            syncObservedToolsFromCanvas(canvasView)
             applyTool(toggledEraserTool(for: canvasView), to: canvasView)
         case .switchPrevious:
+            guard !toolPicker.isVisible else {
+                return
+            }
+            syncObservedToolsFromCanvas(canvasView)
             applyTool(previousTool ?? toggledEraserTool(for: canvasView), to: canvasView)
-        case .showColorPalette, .showInkAttributes:
+        case .showColorPalette, .showInkAttributes, .showContextualPalette:
             ensureToolPickerVisible(for: canvasView)
         @unknown default:
             return
@@ -418,10 +477,16 @@ final class Coordinator: NSObject,
             return false
         }
         if gestureRecognizer === longPressGesture {
+            if sawPencilTouch && !pencilToolStrokeInProgress {
+                sawPencilTouch = false
+            }
             let point = gestureRecognizer.location(in: containerView)
             return hitTestSticker(atViewportPoint: point, in: containerView.canvasView, store: store) != nil
         }
         if gestureRecognizer === tapToCommitGesture {
+            if sawPencilTouch && !pencilToolStrokeInProgress {
+                sawPencilTouch = false
+            }
             return store.selectedStickerID != nil
         }
         return true
@@ -444,7 +509,18 @@ final class Coordinator: NSObject,
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        gestureRecognizer === pencilDetectorGesture || otherGestureRecognizer === pencilDetectorGesture
+        if gestureRecognizer === pencilDetectorGesture || otherGestureRecognizer === pencilDetectorGesture {
+            return true
+        }
+        if let drawingGesture = containerView?.canvasView.drawingGestureRecognizer {
+            let isLongPressPair =
+                (gestureRecognizer === longPressGesture && otherGestureRecognizer === drawingGesture) ||
+                (otherGestureRecognizer === longPressGesture && gestureRecognizer === drawingGesture)
+            if isLongPressPair {
+                return true
+            }
+        }
+        return false
     }
 
     @objc private func handleCanvasLongPress(_ gesture: UILongPressGestureRecognizer) {
@@ -490,6 +566,9 @@ final class Coordinator: NSObject,
         pencilDetector.onPencilTouchBegan = { [weak self] in
             self?.handlePencilTouchBegan()
         }
+        pencilDetector.onPencilTouchEnded = { [weak self] in
+            self?.handlePencilTouchEnded()
+        }
         pencilDetector.delegate = self
         canvasView.addGestureRecognizer(pencilDetector)
         self.pencilDetectorGesture = pencilDetector
@@ -524,14 +603,19 @@ final class Coordinator: NSObject,
 
     private func handlePencilTouchBegan() {
         sawPencilTouch = true
-        guard let store else {
-            return
-        }
-        if store.selectedStickerID != nil {
+        pencilToolStrokeInProgress = false
+
+        if let store, store.selectedStickerID != nil {
             store.commitStickerSelection()
             if let containerView {
                 syncStickersAndOverlay(in: containerView, store: store)
             }
+        }
+    }
+
+    private func handlePencilTouchEnded() {
+        if !pencilToolStrokeInProgress {
+            sawPencilTouch = false
         }
     }
 
@@ -540,6 +624,7 @@ final class Coordinator: NSObject,
             return
         }
         let canvasView = containerView.canvasView
+        syncObservedToolsFromCanvas(canvasView)
         if !isObservingToolPicker {
             isObservingToolPicker = true
             toolPicker.addObserver(canvasView)
@@ -565,11 +650,45 @@ final class Coordinator: NSObject,
         if !hasCompletedInitialLayout {
             applyInitialCenteredViewport(in: canvasView)
             hasCompletedInitialLayout = true
-        } else if !canvasView.isZooming, !canvasView.isZoomBouncing {
-            _ = expandCanvasIfNeeded(in: containerView, store: store)
+            syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
+        } else {
+            if !canvasView.isZooming, !canvasView.isZoomBouncing {
+                scheduleDeferredLayoutExpansion()
+            }
+            syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: false)
         }
+    }
 
-        syncViewportDependents(in: containerView, store: store)
+    private func scheduleDeferredLayoutExpansion() {
+        guard !hasScheduledLayoutExpansion else {
+            return
+        }
+        hasScheduledLayoutExpansion = true
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            self.hasScheduledLayoutExpansion = false
+            guard let containerView = self.containerView,
+                  containerView.window != nil,
+                  let store = self.store,
+                  !self.isAdjustingBounds,
+                  !containerView.canvasView.isZooming,
+                  !containerView.canvasView.isZoomBouncing else {
+                return
+            }
+            var didExpand = false
+            for _ in 0..<4 {
+                if self.expandCanvasIfNeeded(in: containerView, store: store) {
+                    didExpand = true
+                } else {
+                    break
+                }
+            }
+            if didExpand {
+                self.syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
+            }
+        }
     }
 
     private func applyInitialCenteredViewport(in canvasView: PKCanvasView) {
@@ -614,7 +733,7 @@ final class Coordinator: NSObject,
         }
 
         canvasView.drawing = targetDrawing
-        syncViewportDependents(in: containerView, store: store)
+        syncViewportDependents(in: containerView, store: store, forceImmediateBindingSync: true)
     }
 
     @discardableResult
@@ -652,6 +771,7 @@ final class Coordinator: NSObject,
         if expansion.originDelta != .zero {
             // ScratchpadStore.applyOriginExpansion already translates store.stickers and store.drawing.
             store.applyOriginExpansion(delta: expansion.originDelta)
+            containerView.selectionOverlayView.applyOriginShift(expansion.originDelta)
             if canvasView.drawing != store.drawing {
                 canvasView.drawing = store.drawing
             }
@@ -665,7 +785,11 @@ final class Coordinator: NSObject,
         return true
     }
 
-    private func syncViewportDependents(in containerView: ScratchpadContainerView, store: ScratchpadStore?) {
+    private func syncViewportDependents(
+        in containerView: ScratchpadContainerView,
+        store: ScratchpadStore?,
+        forceImmediateBindingSync: Bool
+    ) {
         let canvasView = containerView.canvasView
         let contentOffset = canvasView.contentOffset
         let zoomScale = canvasView.zoomScale
@@ -685,7 +809,7 @@ final class Coordinator: NSObject,
             viewportSize: canvasView.bounds.size,
             zoomScale: zoomScale
         )
-        updateVisibleWorldRect(newVisibleRect)
+        updateVisibleWorldRect(newVisibleRect, forceImmediate: forceImmediateBindingSync)
     }
 
     private func syncStickersAndOverlay(in containerView: ScratchpadContainerView, store: ScratchpadStore) {
@@ -723,7 +847,9 @@ final class Coordinator: NSObject,
         guard canvasView.window != nil else {
             return
         }
-        guard lastAppliedToolPickerVisible != isVisible || toolPicker.isVisible != isVisible else {
+        guard lastAppliedToolPickerVisible != isVisible ||
+                toolPicker.isVisible != isVisible ||
+                (isVisible && !canvasView.isFirstResponder) else {
             return
         }
 
@@ -731,40 +857,68 @@ final class Coordinator: NSObject,
         defer { isSyncingToolPicker = false }
 
         if isVisible {
-            if !canvasView.isFirstResponder && !hasActiveModalPresentation(from: canvasView) {
+            if hasActiveModalPresentation(from: canvasView) {
+                if toolPickerRetryTask == nil {
+                    scheduleToolPickerActivationRetry()
+                }
+                return
+            }
+            toolPickerRetryTask?.cancel()
+            toolPickerRetryTask = nil
+            if !canvasView.isFirstResponder {
                 canvasView.becomeFirstResponder()
             }
             toolPicker.setVisible(true, forFirstResponder: canvasView)
-            if canvasView.isFirstResponder {
+            if canvasView.isFirstResponder && toolPicker.isVisible {
                 lastAppliedToolPickerVisible = true
             } else {
-                // Retry once on the next runloop turn if didMoveToWindow fired before UIHostingController appeared.
-                Task { @MainActor [weak self] in
-                    guard let self,
-                          let containerView = self.containerView,
-                          containerView.window != nil,
-                          self.desiredToolPickerVisible else {
-                        return
-                    }
-                    let canvas = containerView.canvasView
-                    guard !self.hasActiveModalPresentation(from: canvas) else {
-                        return
-                    }
-                    self.isSyncingToolPicker = true
-                    defer { self.isSyncingToolPicker = false }
-                    if !canvas.isFirstResponder {
-                        canvas.becomeFirstResponder()
-                    }
-                    self.toolPicker.setVisible(true, forFirstResponder: canvas)
-                    if canvas.isFirstResponder {
-                        self.lastAppliedToolPickerVisible = true
-                    }
-                }
+                scheduleToolPickerActivationRetry()
             }
         } else {
+            toolPickerRetryTask?.cancel()
+            toolPickerRetryTask = nil
             toolPicker.setVisible(false, forFirstResponder: canvasView)
             lastAppliedToolPickerVisible = false
         }
+    }
+
+    private func scheduleToolPickerActivationRetry() {
+        toolPickerRetryTask?.cancel()
+        toolPickerRetryTask = Task { @MainActor [weak self] in
+            for _ in 0..<12 {
+                try? await Task.sleep(for: .milliseconds(80))
+                guard let self, !Task.isCancelled else {
+                    return
+                }
+                guard let containerView = self.containerView,
+                      containerView.window != nil,
+                      self.desiredToolPickerVisible else {
+                    self.toolPickerRetryTask = nil
+                    return
+                }
+                let canvas = containerView.canvasView
+                if self.hasActiveModalPresentation(from: canvas) {
+                    continue
+                }
+                self.activateToolPicker(in: canvas)
+
+                if canvas.isFirstResponder && self.toolPicker.isVisible {
+                    self.lastAppliedToolPickerVisible = true
+                    self.toolPickerRetryTask = nil
+                    return
+                }
+            }
+            self?.toolPickerRetryTask = nil
+        }
+    }
+
+    private func activateToolPicker(in canvasView: PKCanvasView) {
+        isSyncingToolPicker = true
+        defer { isSyncingToolPicker = false }
+        if !canvasView.isFirstResponder {
+            canvasView.becomeFirstResponder()
+        }
+        toolPicker.setVisible(true, forFirstResponder: canvasView)
     }
 
     private func ensureToolPickerVisible(for canvasView: PKCanvasView) {
@@ -778,7 +932,7 @@ final class Coordinator: NSObject,
               binding.wrappedValue != nextVisible else {
             return
         }
-        if isUpdatingFromSwiftUI || isInLayoutPass {
+        if isInUnsafeStateMutationContext {
             pendingToolPickerVisible = nextVisible
             scheduleDeferredBindingSync()
         } else {
@@ -788,7 +942,23 @@ final class Coordinator: NSObject,
     }
 
     private func toggledEraserTool(for canvasView: PKCanvasView) -> PKTool {
-        (canvasView.tool is PKEraserTool) ? lastNonEraserTool : PKEraserTool(.vector)
+        if canvasView.tool is PKEraserTool {
+            return lastNonEraserTool
+        }
+        if let eraserItem = toolPicker.toolItems.first(where: { $0 is PKToolPickerEraserItem }) as? PKToolPickerEraserItem {
+            return eraserItem.eraserTool
+        }
+        return PKEraserTool(.vector)
+    }
+
+    private func syncObservedToolsFromCanvas(_ canvasView: PKCanvasView) {
+        let liveTool = canvasView.tool
+        if !areToolsEqual(liveTool, currentObservedTool) {
+            currentObservedTool = liveTool
+        }
+        if !(liveTool is PKEraserTool) {
+            lastNonEraserTool = liveTool
+        }
     }
 
     private func hasActiveModalPresentation(from view: UIView) -> Bool {
@@ -807,29 +977,123 @@ final class Coordinator: NSObject,
     }
 
     private func applyTool(_ nextTool: PKTool, to canvasView: PKCanvasView) {
-        if !nextTool.isEqual(currentObservedTool) {
+        recordObservedTool(nextTool)
+        canvasView.tool = nextTool
+        if let matchingItem = toolPicker.toolItems.first(where: { itemMatchesTool($0, tool: nextTool) }) {
+            toolPicker.selectedToolItem = matchingItem
+        }
+    }
+
+    private func recordObservedTool(_ nextTool: PKTool) {
+        if !areToolsEqual(nextTool, currentObservedTool) {
             previousTool = currentObservedTool
             currentObservedTool = nextTool
         }
         if !(nextTool is PKEraserTool) {
             lastNonEraserTool = nextTool
         }
-        canvasView.tool = nextTool
-        toolPicker.selectedTool = nextTool
     }
 
-    private func updateVisibleWorldRect(_ newRect: CGRect) {
-        guard let binding = visibleWorldRectBinding,
-              binding.wrappedValue != newRect else {
+    private func resolvedTool(from item: PKToolPickerItem, fallback: PKTool) -> PKTool {
+        if let inkingItem = item as? PKToolPickerInkingItem {
+            return inkingItem.inkingTool
+        }
+        if let eraserItem = item as? PKToolPickerEraserItem {
+            return eraserItem.eraserTool
+        }
+        if item is PKToolPickerLassoItem {
+            return PKLassoTool()
+        }
+        return fallback
+    }
+
+    private func itemMatchesTool(_ item: PKToolPickerItem, tool: PKTool) -> Bool {
+        if let inkingItem = item as? PKToolPickerInkingItem,
+           let inkingTool = tool as? PKInkingTool {
+            return inkingItem.inkingTool == inkingTool
+        }
+        if let eraserItem = item as? PKToolPickerEraserItem,
+           let eraserTool = tool as? PKEraserTool {
+            return eraserItem.eraserTool == eraserTool
+        }
+        if item is PKToolPickerLassoItem, tool is PKLassoTool {
+            return true
+        }
+        return false
+    }
+
+    private func areToolsEqual(_ lhs: PKTool, _ rhs: PKTool) -> Bool {
+        switch (lhs, rhs) {
+        case let (left as PKInkingTool, right as PKInkingTool):
+            return left == right
+        case let (left as PKEraserTool, right as PKEraserTool):
+            return left == right
+        case let (left as PKLassoTool, right as PKLassoTool):
+            return left == right
+        default:
+            return false
+        }
+    }
+
+    private func updateVisibleWorldRect(_ newRect: CGRect, forceImmediate: Bool) {
+        guard let binding = visibleWorldRectBinding else {
             return
         }
-        if isUpdatingFromSwiftUI || isInLayoutPass {
+        if forceImmediate {
+            visibleRectThrottleTask?.cancel()
+            visibleRectThrottleTask = nil
+        }
+
+        let baseline = pendingVisibleWorldRect ?? lastPublishedVisibleWorldRect ?? binding.wrappedValue
+        if !forceImmediate && rectsApproximatelyEqual(baseline, newRect, tolerance: 1.0) {
+            return
+        }
+        if forceImmediate && rectsApproximatelyEqual(binding.wrappedValue, newRect, tolerance: 0.1) {
+            pendingVisibleWorldRect = nil
+            lastPublishedVisibleWorldRect = newRect
+            return
+        }
+
+        if isInUnsafeStateMutationContext {
             pendingVisibleWorldRect = newRect
             scheduleDeferredBindingSync()
-        } else {
-            pendingVisibleWorldRect = nil
-            binding.wrappedValue = newRect
+            return
         }
+
+        if forceImmediate {
+            pendingVisibleWorldRect = nil
+            lastPublishedVisibleWorldRect = newRect
+            binding.wrappedValue = newRect
+            return
+        }
+
+        pendingVisibleWorldRect = newRect
+        guard visibleRectThrottleTask == nil else {
+            return
+        }
+        visibleRectThrottleTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(60))
+            guard let self, !Task.isCancelled else {
+                return
+            }
+            self.visibleRectThrottleTask = nil
+            guard let pending = self.pendingVisibleWorldRect else {
+                return
+            }
+            self.pendingVisibleWorldRect = nil
+            if let currentBinding = self.visibleWorldRectBinding,
+               !self.rectsApproximatelyEqual(currentBinding.wrappedValue, pending, tolerance: 0.5) {
+                self.lastPublishedVisibleWorldRect = pending
+                currentBinding.wrappedValue = pending
+            }
+        }
+    }
+
+    private func rectsApproximatelyEqual(_ lhs: CGRect, _ rhs: CGRect, tolerance: CGFloat) -> Bool {
+        abs(lhs.origin.x - rhs.origin.x) < tolerance &&
+            abs(lhs.origin.y - rhs.origin.y) < tolerance &&
+            abs(lhs.size.width - rhs.size.width) < tolerance &&
+            abs(lhs.size.height - rhs.size.height) < tolerance
     }
 
     private func scheduleDeferredBindingSync() {
@@ -844,8 +1108,12 @@ final class Coordinator: NSObject,
             self.hasScheduledDeferredBindingSync = false
             if let pendingRect = self.pendingVisibleWorldRect {
                 self.pendingVisibleWorldRect = nil
-                if self.visibleWorldRectBinding?.wrappedValue != pendingRect {
-                    self.visibleWorldRectBinding?.wrappedValue = pendingRect
+                self.visibleRectThrottleTask?.cancel()
+                self.visibleRectThrottleTask = nil
+                if let binding = self.visibleWorldRectBinding,
+                   !self.rectsApproximatelyEqual(binding.wrappedValue, pendingRect, tolerance: 0.1) {
+                    self.lastPublishedVisibleWorldRect = pendingRect
+                    binding.wrappedValue = pendingRect
                 }
             }
             if let pendingToolVisible = self.pendingToolPickerVisible {
@@ -948,6 +1216,7 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
     private static let maxHandleHitRadius: CGFloat = 22
     private static let actionBarSpacing: CGFloat = 10
 
+    var onInteractionBegan: (() -> Void)?
     var onUpdateFrame: ((UUID, CGRect, Bool) -> Void)?
     var onCommit: (() -> Void)?
     var onDelete: ((UUID) -> Void)?
@@ -1006,6 +1275,13 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
         layoutOverlayChrome()
     }
 
+    func applyOriginShift(_ delta: CGPoint) {
+        guard delta != .zero, activeDragMode != nil else {
+            return
+        }
+        dragStartWorldFrame = dragStartWorldFrame.offsetBy(dx: delta.x, dy: delta.y)
+    }
+
     override func layoutSubviews() {
         super.layoutSubviews()
         if selectedItem != nil {
@@ -1049,9 +1325,11 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
     @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
         switch gesture.state {
         case .began:
-            guard let item = selectedItem else {
+            guard let initialItem = selectedItem else {
                 return
             }
+            onInteractionBegan?()
+            let item = selectedItem ?? initialItem
             let location = gesture.location(in: self)
             activeDragMode = resolvedDragMode(at: location)
             dragStartWorldFrame = item.worldFrame
@@ -1329,6 +1607,9 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
 /// Passive gesture recognizer that detects Apple Pencil touchdowns without delaying or cancelling PencilKit strokes.
 private final class PencilTouchObserverGestureRecognizer: UIGestureRecognizer {
     var onPencilTouchBegan: (() -> Void)?
+    var onPencilTouchEnded: (() -> Void)?
+
+    private var trackedPencilTouches: Set<UITouch> = []
 
     override init(target: Any?, action: Selector?) {
         super.init(target: target, action: action)
@@ -1340,9 +1621,38 @@ private final class PencilTouchObserverGestureRecognizer: UIGestureRecognizer {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        if touches.contains(where: { $0.type == .pencil }) {
+        let pencilTouches = touches.filter { $0.type == .pencil }
+        guard !pencilTouches.isEmpty else {
+            return
+        }
+        let wasEmpty = trackedPencilTouches.isEmpty
+        trackedPencilTouches.formUnion(pencilTouches)
+        if wasEmpty {
             onPencilTouchBegan?()
         }
-        state = .failed
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        finishTouches(touches)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        finishTouches(touches)
+    }
+
+    override func reset() {
+        trackedPencilTouches.removeAll()
+        super.reset()
+    }
+
+    private func finishTouches(_ touches: Set<UITouch>) {
+        guard !trackedPencilTouches.isEmpty else {
+            return
+        }
+        trackedPencilTouches.subtract(touches)
+        if trackedPencilTouches.isEmpty {
+            onPencilTouchEnded?()
+            state = .failed
+        }
     }
 }
