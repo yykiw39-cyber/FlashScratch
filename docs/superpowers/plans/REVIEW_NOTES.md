@@ -49,7 +49,7 @@ FlashScratch is a zero-trace, pure in-memory infinite scratchpad for iPadOS desi
   4. 单指拖动贴图位置、拖拽四角控制点调整大小，点击悬浮胶囊「✓ 完成」（或点击空白处 / 用 Apple Pencil 直接书写）锁定贴图，或点击「🗑️ 删此图」删除该贴图（长按已锁定贴图可重新选中调整或删除）；
   5. 点击顶部红色「🗑️ 销毁」，立即清空所有笔迹、贴图、撤销栈与临时缓存，且不向系统相册写入任何内容。
 - **快捷指令（AppIntents）审核路径**：
-  1. 在系统「快捷指令」App 中创建两步指令：`截取屏幕`（`Take Screenshot`，建议关闭「显示预览」）→ 搜索 `FlashScratch` 或 `Open Screenshot in FlashScratch` 添加 `Open Screenshot in FlashScratch`（当前未附带 `.lproj` / `.xcstrings` 中文本地化资源，中文 iPadOS 下仍会在 `FlashScratch` 分组中显示英文标题）；
+  1. 在系统「快捷指令」App 中创建两步指令：`拍摄屏幕快照`（`Take Screenshot`，保持不弹窗、不存相册）→ 搜索 `FlashScratch` 或 `Open Screenshot in FlashScratch` 添加 `Open Screenshot in FlashScratch`（当前未附带 `.lproj` / `.xcstrings` 中文本地化资源，中文 iPadOS 下仍会在 `FlashScratch` 分组中显示英文标题）；
   2. 运行快捷指令后自动拉起 FlashScratch 并载入截图，批注后点「🗑️ 销毁」即焚；
   3. App 内点击「⚡ 捷径设置」即可查看图文引导。
 - **权限与隐私说明**：
@@ -107,6 +107,6 @@ FlashScratch is a zero-trace, pure in-memory infinite scratchpad for iPadOS desi
   - [ ] Full Screen & wide Split View (>= 520pt): full pill labels (`⚡ 捷径设置`, `📋 贴图`, `✏️ 仅笔`/`🖐️ 触控+笔`, `工具栏`, Undo/Redo, `🗑️ 销毁`).
   - [ ] Narrow Split View & `320pt` Slide Over: gracefully switches to compact icon capsules / `...` overflow menu with `🗑️ 销毁` always visible and tappable.
 - [ ] **Shortcuts Capture from Bilibili & WeChat Rain Classroom:**
-  - [ ] Running `截取屏幕`（关闭显示预览）→ `Open Screenshot in FlashScratch` via AssistiveTouch (小白点), Apple Pencil Pro Squeeze (轻捏), or Control Center opens FlashScratch in Slide Over / full screen with the screenshot centered.
+  - [ ] Running `拍摄屏幕快照`（`Take Screenshot`）→ `Open Screenshot in FlashScratch` via AssistiveTouch (小白点), Apple Pencil Pro Squeeze (轻捏), or Control Center opens FlashScratch in Slide Over / full screen with the screenshot centered.
   - [ ] Verify Photos app contains **0** newly saved screenshots after capturing, annotating, and tapping `🗑️ 销毁`.
   - [ ] Verify DRM-protected playback behavior matches `ShortcutSetupSheetView` guidance (no crash if OS returns a black frame; `📋 贴图` and blank scratchpad remain usable).

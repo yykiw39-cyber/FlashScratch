@@ -85,11 +85,25 @@ FlashScratch/
 2. 通过 Homebrew 安装 `xcodegen`；
 3. 运行 `xcodegen generate`，根据 `project.yml` 自动生成 `FlashScratch.xcodeproj`；
 4. 运行 `plutil -lint` 校验 `FlashScratch/Info.plist` 和 `FlashScratch/PrivacyInfo.xcprivacy`；
-5. 自动查找可用的 iPad Simulator（优先 `iPad Pro 13-inch`），执行 `xcodebuild test` 运行 `FlashScratchTests` 下的全部 5 个测试套件（`CaptureStorageTests`、`InfiniteCanvasMathTests`、`ScratchpadStoreTests`、`SmokeTests`、`WorldUndoCoordinatorTests`）。
+5. 自动查找可用的 iPad Simulator（优先 `iPad Pro 13-inch`），执行 `xcodebuild test` 运行 `FlashScratchTests` 下的全部 5 个测试套件（`CaptureStorageTests`、`InfiniteCanvasMathTests`、`ScratchpadStoreTests`、`SmokeTests`、`WorldUndoCoordinatorTests`）；
+6. 执行 `xcodebuild archive ... CODE_SIGNING_ALLOWED=NO`，并将 `FlashScratch.app` 打包为无签名 **`FlashScratch.ipa`** 上传为 Workflow Artifact（`FlashScratch-unsigned-ipa`）。
 
-你只需在 GitHub 仓库的 **Actions** 标签页即可直接查看云端 Xcode 编译与测试结果，全程无需本地 Mac。
+你只需在 GitHub 仓库的 **Actions** 标签页即可直接查看云端 Xcode 编译与测试结果，并下载无签名 `FlashScratch.ipa`，全程无需本地 Mac。
 
-### 2. 无 Mac 打包安装到自己 iPad（TestFlight）或提交 App Store
+### 2. 零成本免费个人自签安装到 iPad（Windows + 免费 Apple ID，推荐期末周/临时自用）
+
+无需 $99 开发者账号，将项目推送到 GitHub 后即可生成可调用系统「快捷指令」的独立 App：
+
+1. 在 GitHub 仓库 **Actions** 页面打开最新一次成功的 **`iOS CI`** 运行记录，在底部 **Artifacts** 区域下载 **`FlashScratch-unsigned-ipa`**，在 Windows 解压得到 **`FlashScratch.ipa`**。
+2. 在 Windows 上安装 **Sideloadly** 或 **AltStore / SideStore**，用一根数据线连接 iPad（或配置同 Wi-Fi 无线连接）。
+3. 打开 Sideloadly / AltStore，拖入 `FlashScratch.ipa` 并登录你自己的**免费普通 Apple ID**，点击开始即可自动签名并安装到 iPad 桌面。
+4. 安装后在 iPad 打开 **「设置 → 隐私与安全性 → 开发者模式」** 并开启（按提示重启一次），再进入 **「设置 → 通用 → VPN 与设备管理」** 信任你的开发者证书，即可正常打开并使用 **Open Screenshot in FlashScratch** 快捷指令。
+
+> **说明**：使用个人免费 Apple ID 自签名的 App 有效期为 **7 天**（同一设备免费自签上限 3 个 App）；过期后在 Windows 用 Sideloadly 重新签名或通过 AltStore / SideStore 续签即可恢复，笔记需求若仅集中在期末周使用也非常够用。
+
+### 3. 长期免续签（TestFlight）或正式上架 App Store
+
+如果你希望摆脱 7 天重签限制，或需要正式上架 App Store：
 
 如果你需要把完整带 `AppIntents` 的版本安装到自己的 iPad 日常看课使用，或正式上架 App Store：
 
@@ -107,9 +121,9 @@ FlashScratch/
 ### 第 1 步：在「快捷指令」App 新建 2 步指令
 
 1. 打开 iPad 系统自带的 **「快捷指令（Shortcuts）」** App，点击右上角 **+** 新建快捷指令。
-2. 添加第 1 个动作：**`截取屏幕`**（英文系统搜索 `Take Screenshot`）。
-   - **强烈建议**：点开 `截取屏幕` 右侧的展开箭头，**关闭「显示预览（Show Preview）」**。关闭后截屏不会弹出系统编辑框，也不会存入系统相册。
-3. 添加第 2 个动作：搜索 **`FlashScratch`** 或 **`Open Screenshot in FlashScratch`** 并选择 **`Open Screenshot in FlashScratch`**（当前版本未附带 `.lproj` / `.xcstrings` 中文本地化资源，中文 iPadOS 的「快捷指令」App 中也会在 `FlashScratch` 分组下显示英文标题 `Open Screenshot in FlashScratch`），参数保持默认的「屏幕截图」。
+2. 添加第 1 个动作：**`拍摄屏幕快照`**（在快捷指令中搜索「快照」或英文 `Take Screenshot`）。
+   - 该动作会直接捕获当前画面传给下一步，**不会**自动存入系统相册；若你的系统版本展开后可见「显示预览（Show Preview）」开关，请保持关闭。
+3. 添加第 2 个动作：搜索 **`FlashScratch`** 或 **`Open Screenshot in FlashScratch`** 并选择 **`Open Screenshot in FlashScratch`**（注意：仅安装 `.ipa` 独立 App 后才会出现在快捷指令列表中；当前未附带 `.lproj` / `.xcstrings` 中文本地化资源，中文 iPadOS 下也会显示英文标题），参数保持默认的「屏幕快照」。
 4. 顺手可给指令改名为 `瞬时演算` 或 `截屏算题`。
 
 ### 第 2 步：绑定最顺手的触发方式（三选一）
@@ -125,4 +139,4 @@ FlashScratch/
 3. FlashScratch 自动带着当前屏幕截图弹到最前，直接用 Apple Pencil 在图上或四周空白无限画布演算。
 4. 算完点击顶部红色 **`🗑️ 销毁`**，再用手指把 Slide Over 浮窗向右一甩收起，无缝继续听课。
 
-> **关于 DRM 版权加密画面的说明**：部分严格启用了 DRM 版权保护的付费加密视频或课程，受 iPadOS 系统安全策略限制，系统 `截取屏幕` 可能捕获为黑屏画面；此时可使用顶部 **`📋 贴图`** 粘贴题目图片，或直接将 FlashScratch 当作纯白无限草稿纸演算。
+> **关于 DRM 版权加密画面的说明**：部分严格启用了 DRM 版权保护的付费加密视频或课程，受 iPadOS 系统安全策略限制，系统 `拍摄屏幕快照` 可能捕获为黑屏画面；此时可使用顶部 **`📋 贴图`** 粘贴题目图片，或直接将 FlashScratch 当作纯白无限草稿纸演算。
