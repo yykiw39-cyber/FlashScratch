@@ -47,16 +47,14 @@ struct OpenBlankScratchpadIntent: AppIntent {
 /// Exposes FlashScratch's zero-setup blank scratchpad action to Shortcuts and Spotlight.
 struct FlashScratchShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
-        [
-            AppShortcut(
-                intent: OpenBlankScratchpadIntent(),
-                phrases: [
-                    "Open \(.applicationName)",
-                    "Start a quick scratchpad in \(.applicationName)"
-                ],
-                shortTitle: "Open Scratchpad",
-                systemImageName: "square.and.pencil"
-            )
-        ]
+        AppShortcut(
+            intent: OpenBlankScratchpadIntent(),
+            phrases: [
+                "Open \(.applicationName)",
+                "Start a quick scratchpad in \(.applicationName)"
+            ],
+            shortTitle: "Open Scratchpad",
+            systemImageName: "square.and.pencil"
+        )
     }
 }

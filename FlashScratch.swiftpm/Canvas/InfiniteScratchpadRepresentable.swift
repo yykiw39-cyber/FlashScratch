@@ -3,6 +3,7 @@ import Foundation
 import PencilKit
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// Bridges PencilKit, the world-synced sticker stage, and GoodNotes-style pencil ergonomics into SwiftUI.
 @MainActor
@@ -1396,7 +1397,7 @@ private final class StickerSelectionOverlayView: UIView, UIGestureRecognizerDele
         return interactiveBox.contains(point)
     }
 
-    func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
         guard !isHidden, selectedItem != nil else {
             return false
         }
