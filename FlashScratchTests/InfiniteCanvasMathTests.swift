@@ -200,7 +200,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
 
         XCTAssertEqual(
             InfiniteCanvasMath.initialCenteredContentOffset(
-                canvasSize: CGSize(width: .nan, height: 4000),
+                canvasSize: CGSize(width: CGFloat.nan, height: 4000),
                 viewportSize: validSize,
                 zoomScale: 1.0
             ),
@@ -209,7 +209,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
         XCTAssertEqual(
             InfiniteCanvasMath.initialCenteredContentOffset(
                 canvasSize: CGSize(width: 4000, height: 4000),
-                viewportSize: CGSize(width: 1000, height: .infinity),
+                viewportSize: CGSize(width: 1000, height: CGFloat.infinity),
                 zoomScale: 1.0
             ),
             .zero
@@ -217,7 +217,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
 
         XCTAssertNil(
             InfiniteCanvasMath.expandIfNeeded(
-                contentOffset: CGPoint(x: .nan, y: 100),
+                contentOffset: CGPoint(x: CGFloat.nan, y: 100),
                 contentSize: InfiniteCanvasMath.initialCanvasSize,
                 viewportSize: validSize,
                 zoomScale: 1.0
@@ -226,7 +226,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
         XCTAssertNil(
             InfiniteCanvasMath.expandIfNeeded(
                 contentOffset: validPoint,
-                contentSize: CGSize(width: .infinity, height: 4000),
+                contentSize: CGSize(width: CGFloat.infinity, height: 4000),
                 viewportSize: validSize,
                 zoomScale: 1.0
             )
@@ -235,14 +235,14 @@ final class InfiniteCanvasMathTests: XCTestCase {
             InfiniteCanvasMath.expandIfNeeded(
                 contentOffset: validPoint,
                 contentSize: InfiniteCanvasMath.initialCanvasSize,
-                viewportSize: CGSize(width: 1000, height: .nan),
+                viewportSize: CGSize(width: 1000, height: CGFloat.nan),
                 zoomScale: 1.0
             )
         )
 
         XCTAssertEqual(
             InfiniteCanvasMath.centeredStickerFrame(
-                imageSize: CGSize(width: .infinity, height: 100),
+                imageSize: CGSize(width: CGFloat.infinity, height: 100),
                 visibleWorldRect: validRect,
                 fillRatio: 0.6
             ),
@@ -251,7 +251,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
         XCTAssertEqual(
             InfiniteCanvasMath.centeredStickerFrame(
                 imageSize: CGSize(width: 400, height: 300),
-                visibleWorldRect: CGRect(x: .nan, y: 0, width: 1000, height: 800),
+                visibleWorldRect: CGRect(x: CGFloat.nan, y: 0, width: 1000, height: 800),
                 fillRatio: 0.6
             ),
             .zero
@@ -259,7 +259,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
 
         XCTAssertEqual(
             InfiniteCanvasMath.clampedStickerFrame(
-                CGRect(x: .nan, y: 20, width: 100, height: 100),
+                CGRect(x: CGFloat.nan, y: 20, width: 100, height: 100),
                 aspectRatio: 1.0
             ),
             .zero
@@ -267,14 +267,14 @@ final class InfiniteCanvasMathTests: XCTestCase {
         XCTAssertEqual(
             InfiniteCanvasMath.clampedStickerFrame(
                 CGRect(x: 10, y: 20, width: 15, height: 25),
-                aspectRatio: .nan
+                aspectRatio: CGFloat.nan
             ),
             CGRect(x: 10, y: 20, width: 60, height: 60)
         )
 
         XCTAssertEqual(
             InfiniteCanvasMath.visibleWorldRect(
-                contentOffset: CGPoint(x: .nan, y: 0),
+                contentOffset: CGPoint(x: CGFloat.nan, y: 0),
                 viewportSize: validSize,
                 zoomScale: 1.0
             ),
@@ -283,7 +283,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
         XCTAssertEqual(
             InfiniteCanvasMath.visibleWorldRect(
                 contentOffset: validPoint,
-                viewportSize: CGSize(width: 1000, height: .nan),
+                viewportSize: CGSize(width: 1000, height: CGFloat.nan),
                 zoomScale: 1.0
             ),
             .zero
@@ -291,7 +291,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
 
         XCTAssertEqual(
             InfiniteCanvasMath.worldToScreen(
-                CGRect(x: .nan, y: 0, width: 100, height: 100),
+                CGRect(x: CGFloat.nan, y: 0, width: 100, height: 100),
                 contentOffset: validPoint,
                 zoomScale: 1.0
             ),
@@ -300,7 +300,7 @@ final class InfiniteCanvasMathTests: XCTestCase {
         XCTAssertEqual(
             InfiniteCanvasMath.worldToScreen(
                 validRect,
-                contentOffset: CGPoint(x: 0, y: .infinity),
+                contentOffset: CGPoint(x: 0, y: CGFloat.infinity),
                 zoomScale: 1.0
             ),
             .zero
