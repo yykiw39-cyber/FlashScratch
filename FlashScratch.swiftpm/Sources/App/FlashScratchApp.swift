@@ -1,4 +1,28 @@
+import Foundation
 import SwiftUI
+
+private final class NotificationObserverBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: NSObjectProtocol?
+
+    init(_ token: NSObjectProtocol) {
+        self.token = token
+    }
+
+    func invalidate() {
+        lock.lock()
+        let current = token
+        token = nil
+        lock.unlock()
+        if let current {
+            NotificationCenter.default.removeObserver(current)
+        }
+    }
+
+    deinit {
+        invalidate()
+    }
+}
 
 /// Entry point wiring the in-memory scratchpad store to foreground activation and AppIntents capture notifications.
 @main
@@ -20,13 +44,23 @@ struct FlashScratchApp: App {
                 store.consumePendingCaptureIfAvailable()
             }
             .task {
-                var iterator = NotificationCenter.default.notifications(named: .flashScratchPendingCaptureDidArrive)
-                    .map { _ in () }
-                    .makeAsyncIterator()
+                let arrivals = AsyncStream<Void> { continuation in
+                    let token = NotificationCenter.default.addObserver(
+                        forName: .flashScratchPendingCaptureDidArrive,
+                        object: nil,
+                        queue: .main
+                    ) { _ in
+                        continuation.yield()
+                    }
+                    let box = NotificationObserverBox(token)
+                    continuation.onTermination = { _ in
+                        box.invalidate()
+                    }
+                }
                 if isViewportReady {
                     store.consumePendingCaptureIfAvailable()
                 }
-                while !Task.isCancelled, await iterator.next() != nil {
+                for await _ in arrivals {
                     if isViewportReady {
                         store.consumePendingCaptureIfAvailable()
                     }
