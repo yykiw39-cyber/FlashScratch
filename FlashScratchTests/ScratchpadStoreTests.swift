@@ -28,6 +28,13 @@ final class ScratchpadStoreTests: XCTestCase {
         return PKDrawing(strokes: [PKStroke(ink: ink, path: PKStrokePath(controlPoints: pts, creationDate: Date()))])
     }
 
+    private func worldPoint(of stroke: PKStroke?) -> CGPoint? {
+        guard let stroke, !stroke.path.isEmpty else {
+            return nil
+        }
+        return stroke.path[0].location.applying(stroke.transform)
+    }
+
     func testInsertStickerPreservesExistingInkAndSelectsNewSticker() {
         let store = ScratchpadStore()
         store.commitDrawingChange(sampleStroke())
@@ -145,8 +152,8 @@ final class ScratchpadStoreTests: XCTestCase {
 
         XCTAssertEqual(store.originOffset, CGPoint(x: 1200, y: 1200))
         XCTAssertEqual(store.stickers[0].worldFrame, initialFrame.offsetBy(dx: 1200, dy: 1200))
-        XCTAssertEqual(store.drawing.strokes.first?.path[0].location.x ?? -1, 1500, accuracy: 0.5)
-        XCTAssertEqual(store.drawing.strokes.first?.path[0].location.y ?? -1, 1600, accuracy: 0.5)
+        XCTAssertEqual(worldPoint(of: store.drawing.strokes.first)?.x ?? -1, 1500, accuracy: 0.5)
+        XCTAssertEqual(worldPoint(of: store.drawing.strokes.first)?.y ?? -1, 1600, accuracy: 0.5)
         XCTAssertTrue(store.canUndo)
         XCTAssertFalse(store.canRedo)
 
@@ -160,8 +167,8 @@ final class ScratchpadStoreTests: XCTestCase {
         store.undo()
         XCTAssertEqual(store.originOffset, CGPoint(x: 1200, y: 1200))
         XCTAssertEqual(store.drawing.strokes.count, 1)
-        XCTAssertEqual(store.drawing.strokes.first?.path[0].location.x ?? -1, 1500, accuracy: 0.5)
-        XCTAssertEqual(store.drawing.strokes.first?.path[0].location.y ?? -1, 1600, accuracy: 0.5)
+        XCTAssertEqual(worldPoint(of: store.drawing.strokes.first)?.x ?? -1, 1500, accuracy: 0.5)
+        XCTAssertEqual(worldPoint(of: store.drawing.strokes.first)?.y ?? -1, 1600, accuracy: 0.5)
         XCTAssertEqual(store.stickers[0].worldFrame, initialFrame.offsetBy(dx: 1200, dy: 1200))
 
         // Undo again removes stroke1, leaving the sticker aligned at (1200, 1200)
@@ -172,10 +179,10 @@ final class ScratchpadStoreTests: XCTestCase {
         // Redo restores stroke1 and combined strokes at the shifted origin
         store.redo()
         XCTAssertEqual(store.drawing.strokes.count, 1)
-        XCTAssertEqual(store.drawing.strokes.first?.path[0].location.x ?? -1, 1500, accuracy: 0.5)
+        XCTAssertEqual(worldPoint(of: store.drawing.strokes.first)?.x ?? -1, 1500, accuracy: 0.5)
         store.redo()
         XCTAssertEqual(store.drawing.strokes.count, 2)
-        XCTAssertEqual(store.drawing.strokes.last?.path[0].location.x ?? -1, 2000, accuracy: 0.5)
+        XCTAssertEqual(worldPoint(of: store.drawing.strokes.last)?.x ?? -1, 2000, accuracy: 0.5)
     }
 
     func testSelectCommitAndDeleteStickerManageSelectionAndUndoHistory() {

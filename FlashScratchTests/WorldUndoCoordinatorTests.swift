@@ -15,6 +15,13 @@ final class WorldUndoCoordinatorTests: XCTestCase {
         return PKDrawing(strokes: [PKStroke(ink: ink, path: path)])
     }
 
+    private func firstWorldPoint(in drawing: PKDrawing?) -> CGPoint? {
+        guard let stroke = drawing?.strokes.first, !stroke.path.isEmpty else {
+            return nil
+        }
+        return stroke.path[0].location.applying(stroke.transform)
+    }
+
     func testUndoAndRedoTranslateCoordinatesAfterOriginShift() {
         let image = UIImage(systemName: "star")!
         let sticker0 = StickerImageItem(id: UUID(), image: image, worldFrame: CGRect(x: 500, y: 500, width: 100, height: 100), isLocked: true)
@@ -33,8 +40,8 @@ final class WorldUndoCoordinatorTests: XCTestCase {
 
         let undone = coordinator.undo(currentOriginOffset: currentOffset)
         XCTAssertEqual(undone?.stickers.first?.worldFrame.origin, CGPoint(x: 1700, y: 1700))
-        XCTAssertEqual(undone?.drawing.strokes.first?.path[0].location.x ?? -1, 1500, accuracy: 0.5)
-        XCTAssertEqual(undone?.drawing.strokes.first?.path[0].location.y ?? -1, 1600, accuracy: 0.5)
+        XCTAssertEqual(firstWorldPoint(in: undone?.drawing)?.x ?? -1, 1500, accuracy: 0.5)
+        XCTAssertEqual(firstWorldPoint(in: undone?.drawing)?.y ?? -1, 1600, accuracy: 0.5)
 
         let redone = coordinator.redo(currentOriginOffset: currentOffset)
         XCTAssertEqual(redone?.stickers.first?.worldFrame.origin, CGPoint(x: 1700, y: 1700))
@@ -81,8 +88,8 @@ final class WorldUndoCoordinatorTests: XCTestCase {
         let undone1 = coordinator.undo(currentOriginOffset: s2Offset)
         XCTAssertEqual(undone1?.originOffset, s2Offset)
         XCTAssertEqual(undone1?.stickers.first?.worldFrame.origin, CGPoint(x: 2550, y: 2650))
-        XCTAssertEqual(undone1?.drawing.strokes.first?.path[0].location.x ?? -1, 2500, accuracy: 0.5)
-        XCTAssertEqual(undone1?.drawing.strokes.first?.path[0].location.y ?? -1, 2600, accuracy: 0.5)
+        XCTAssertEqual(firstWorldPoint(in: undone1?.drawing)?.x ?? -1, 2500, accuracy: 0.5)
+        XCTAssertEqual(firstWorldPoint(in: undone1?.drawing)?.y ?? -1, 2600, accuracy: 0.5)
 
         // Origin shifts again before undoing back to s0
         let s3Offset = CGPoint(x: 3600, y: 3600)
@@ -95,14 +102,14 @@ final class WorldUndoCoordinatorTests: XCTestCase {
         let redone1 = coordinator.redo(currentOriginOffset: s3Offset)
         XCTAssertEqual(redone1?.originOffset, s3Offset)
         XCTAssertEqual(redone1?.stickers.first?.worldFrame.origin, CGPoint(x: 3750, y: 3850))
-        XCTAssertEqual(redone1?.drawing.strokes.first?.path[0].location.x ?? -1, 3700, accuracy: 0.5)
-        XCTAssertEqual(redone1?.drawing.strokes.first?.path[0].location.y ?? -1, 3800, accuracy: 0.5)
+        XCTAssertEqual(firstWorldPoint(in: redone1?.drawing)?.x ?? -1, 3700, accuracy: 0.5)
+        XCTAssertEqual(firstWorldPoint(in: redone1?.drawing)?.y ?? -1, 3800, accuracy: 0.5)
 
         let redone2 = coordinator.redo(currentOriginOffset: s3Offset)
         XCTAssertEqual(redone2?.originOffset, s3Offset)
         XCTAssertEqual(redone2?.stickers.first?.worldFrame.origin, CGPoint(x: 3750, y: 3850))
-        XCTAssertEqual(redone2?.drawing.strokes.first?.path[0].location.x ?? -1, 3800, accuracy: 0.5)
-        XCTAssertEqual(redone2?.drawing.strokes.first?.path[0].location.y ?? -1, 3900, accuracy: 0.5)
+        XCTAssertEqual(firstWorldPoint(in: redone2?.drawing)?.x ?? -1, 3800, accuracy: 0.5)
+        XCTAssertEqual(firstWorldPoint(in: redone2?.drawing)?.y ?? -1, 3900, accuracy: 0.5)
     }
 
     func testDuplicateRecordCommitIsIgnoredAndDoesNotClearRedoStack() {
