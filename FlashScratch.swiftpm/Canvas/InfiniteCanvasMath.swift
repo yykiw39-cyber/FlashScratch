@@ -1,6 +1,63 @@
 import CoreGraphics
 import Foundation
 
+/// Background paper ruling options rendered in world coordinates beneath strokes and stickers.
+enum CanvasPaperStyle: String, CaseIterable, Identifiable, Sendable {
+    case blank
+    case dotGrid
+    case squareGrid
+    case ruled
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .blank:
+            return "纯白"
+        case .dotGrid:
+            return "点阵"
+        case .squareGrid:
+            return "方格"
+        case .ruled:
+            return "横线"
+        }
+    }
+
+    var systemImageName: String {
+        switch self {
+        case .blank:
+            return "rectangle"
+        case .dotGrid:
+            return "circle.grid.3x3"
+        case .squareGrid:
+            return "grid"
+        case .ruled:
+            return "line.3.horizontal"
+        }
+    }
+
+    /// World-space cell spacing in points; divides `InfiniteCanvasMath.expansionChunk` (1200pt) cleanly.
+    var worldSpacing: CGFloat {
+        switch self {
+        case .blank:
+            return 0
+        case .dotGrid, .squareGrid:
+            return 30
+        case .ruled:
+            return 40
+        }
+    }
+
+    var majorLineInterval: Int {
+        switch self {
+        case .squareGrid:
+            return 5
+        case .blank, .dotGrid, .ruled:
+            return 1
+        }
+    }
+}
+
 /// Result of a 4-directional canvas bounds expansion in unscaled world and scaled scroll coordinates.
 struct CanvasExpansionResult: Equatable, Sendable {
     let newContentSize: CGSize
@@ -209,6 +266,54 @@ enum InfiniteCanvasMath {
             height: rect.height * zoomScale
         )
         return isFinite(result) ? result : .zero
+    }
+
+    /// Computes canonical grid indices visible between `visibleMin` and `visibleMax` anchored to `originOffset`.
+    static func visibleWorldGridIndices(
+        visibleMin: CGFloat,
+        visibleMax: CGFloat,
+        originOffset: CGFloat,
+        spacing: CGFloat
+    ) -> ClosedRange<Int>? {
+        guard visibleMin.isFinite,
+              visibleMax.isFinite,
+              originOffset.isFinite,
+              spacing.isFinite,
+              spacing > 0,
+              visibleMax >= visibleMin else {
+            return nil
+        }
+        let low = Int(floor((visibleMin - originOffset) / spacing))
+        let high = Int(ceil((visibleMax - originOffset) / spacing))
+        guard low <= high else {
+            return nil
+        }
+        return low...high
+    }
+
+    /// Returns a coarse index step (`1`, `2`, `5`, or `10`) when zoomed out so paper patterns stay clean.
+    static func gridDisplayStep(
+        worldSpacing: CGFloat,
+        zoomScale: CGFloat,
+        minScreenSpacing: CGFloat = 14
+    ) -> Int {
+        guard worldSpacing.isFinite,
+              zoomScale.isFinite,
+              minScreenSpacing.isFinite,
+              worldSpacing > 0,
+              zoomScale > 0 else {
+            return 1
+        }
+        let screenSpacing = worldSpacing * zoomScale
+        if screenSpacing >= minScreenSpacing {
+            return 1
+        }
+        for candidate in [2, 5, 10] {
+            if screenSpacing * CGFloat(candidate) >= minScreenSpacing {
+                return candidate
+            }
+        }
+        return 10
     }
 
     private static func isFinite(_ point: CGPoint) -> Bool {

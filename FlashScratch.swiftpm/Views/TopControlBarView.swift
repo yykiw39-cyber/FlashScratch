@@ -150,6 +150,7 @@ struct TopControlBarView: View {
         HStack(spacing: 8) {
             setupButton(compact: false)
             insertStickerMenu(compact: false)
+            paperStyleMenu(compact: false)
             pencilModeToggleButton(compact: false)
             toolPickerToggleButton(compact: false)
 
@@ -167,6 +168,7 @@ struct TopControlBarView: View {
         HStack(spacing: 3) {
             setupButton(compact: true)
             insertStickerMenu(compact: true)
+            paperStyleMenu(compact: true)
             pencilModeToggleButton(compact: true)
             toolPickerToggleButton(compact: true)
 
@@ -207,8 +209,27 @@ struct TopControlBarView: View {
         }
     }
 
+    @ViewBuilder
+    private var paperStyleMenuItems: some View {
+        ForEach(CanvasPaperStyle.allCases) { style in
+            Button {
+                store.paperStyle = style
+            } label: {
+                Label(
+                    style.title,
+                    systemImage: store.paperStyle == style ? "checkmark" : style.systemImageName
+                )
+            }
+        }
+    }
+
     private var overflowToolsMenu: some View {
         Menu {
+            Menu {
+                paperStyleMenuItems
+            } label: {
+                Label("画布背景：\(store.paperStyle.title)", systemImage: store.paperStyle.systemImageName)
+            }
             Button(action: onShowSetup) {
                 Label("⚡ 捷径设置", systemImage: "bolt.fill")
             }
@@ -227,7 +248,32 @@ struct TopControlBarView: View {
             }
         }
         .accessibilityLabel("更多选项")
-        .help("捷径设置与工具栏开关")
+        .help("画布背景、捷径设置与工具栏开关")
+    }
+
+    private func paperStyleMenu(compact: Bool) -> some View {
+        let isPatternActive = store.paperStyle != .blank
+        return Menu {
+            paperStyleMenuItems
+        } label: {
+            if compact {
+                compactIconCapsule(isHighlighted: isPatternActive) {
+                    Image(systemName: store.paperStyle.systemImageName)
+                        .font(.system(size: 13.5, weight: .semibold))
+                }
+            } else {
+                widePillCapsule(isHighlighted: isPatternActive) {
+                    HStack(spacing: 4) {
+                        Image(systemName: store.paperStyle.systemImageName)
+                            .font(.system(size: 13.5, weight: .semibold))
+                        Text(store.paperStyle.title)
+                            .font(.subheadline.weight(.medium))
+                    }
+                }
+            }
+        }
+        .accessibilityLabel("画布背景：\(store.paperStyle.title)")
+        .help("切换纯白、点阵、方格或横线背景")
     }
 
     private func setupButton(compact: Bool) -> some View {

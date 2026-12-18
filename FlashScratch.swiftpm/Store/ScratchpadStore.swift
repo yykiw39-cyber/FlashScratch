@@ -13,6 +13,7 @@ final class ScratchpadStore {
     var drawing: PKDrawing = PKDrawing()
     var originOffset: CGPoint = .zero
     var pencilOnlyMode: Bool = true
+    var paperStyle: CanvasPaperStyle = .blank
     var pencilDetectedToastShown: Bool = false
     var resetGeneration: UUID = UUID()
     var latestViewportSize: CGSize = CGSize(width: 1024, height: 768)

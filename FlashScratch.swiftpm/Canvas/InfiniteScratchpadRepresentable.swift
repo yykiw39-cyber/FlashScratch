@@ -51,6 +51,7 @@ private final class ScratchpadCanvasView: PKCanvasView {
 
 /// Root UIKit container stacking the sticker stage, transparent PencilKit canvas, and active selection overlay.
 final class ScratchpadContainerView: UIView {
+    fileprivate let paperBackgroundView = PaperBackgroundView()
     fileprivate let stickerStageView = StickerStageView()
     let canvasView: PKCanvasView = ScratchpadCanvasView()
     fileprivate let selectionOverlayView = StickerSelectionOverlayView()
@@ -87,6 +88,9 @@ final class ScratchpadContainerView: UIView {
             return
         }
 
+        if paperBackgroundView.frame != bounds {
+            paperBackgroundView.frame = bounds
+        }
         if canvasView.frame != bounds {
             canvasView.frame = bounds
         }
@@ -127,6 +131,7 @@ final class ScratchpadContainerView: UIView {
 
         selectionOverlayView.isHidden = true
 
+        addSubview(paperBackgroundView)
         addSubview(stickerStageView)
         addSubview(canvasView)
         addSubview(selectionOverlayView)
@@ -275,6 +280,7 @@ final class Coordinator: NSObject,
         let targetStickers = store.stickers
         let targetSelectedID = store.selectedStickerID
         let targetPencilOnlyMode = store.pencilOnlyMode
+        let targetPaperStyle = store.paperStyle
 
         self.containerView = containerView
         self.store = store
@@ -304,6 +310,12 @@ final class Coordinator: NSObject,
             in: containerView,
             stickers: targetStickers,
             selectedStickerID: targetSelectedID
+        )
+        containerView.paperBackgroundView.update(
+            style: targetPaperStyle,
+            contentOffset: canvasView.contentOffset,
+            zoomScale: canvasView.zoomScale,
+            originOffset: store.originOffset
         )
         syncToolPickerVisibility(in: canvasView, isVisible: isToolPickerVisible)
     }
@@ -835,6 +847,12 @@ final class Coordinator: NSObject,
 
         if let store {
             syncStickersAndOverlay(in: containerView, store: store)
+            containerView.paperBackgroundView.update(
+                style: store.paperStyle,
+                contentOffset: contentOffset,
+                zoomScale: zoomScale,
+                originOffset: store.originOffset
+            )
         } else {
             containerView.stickerStageView.syncTransform(
                 contentOffset: contentOffset,
@@ -1748,5 +1766,243 @@ private final class PencilTouchObserverGestureRecognizer: UIGestureRecognizer {
             onPencilTouchEnded?()
             state = .failed
         }
+    }
+}
+
+/// Renders world-anchored dot grids, square grids, or ruled lines aligned with zoom and 4-way origin shifts.
+private final class PaperBackgroundView: UIView {
+    private var paperStyle: CanvasPaperStyle = .blank
+    private var contentOffset: CGPoint = .zero
+    private var zoomScale: CGFloat = 1.0
+    private var originOffset: CGPoint = .zero
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .white
+        isOpaque = true
+        isUserInteractionEnabled = false
+        contentMode = .redraw
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(
+        style: CanvasPaperStyle,
+        contentOffset: CGPoint,
+        zoomScale: CGFloat,
+        originOffset: CGPoint
+    ) {
+        guard style != self.paperStyle ||
+                self.contentOffset != contentOffset ||
+                self.zoomScale != zoomScale ||
+                self.originOffset != originOffset else {
+            return
+        }
+        self.paperStyle = style
+        self.contentOffset = contentOffset
+        self.zoomScale = zoomScale
+        self.originOffset = originOffset
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let context = UIGraphicsGetCurrentContext() else {
+            return
+        }
+        context.setFillColor(UIColor.white.cgColor)
+        context.fill(rect)
+
+        let spacing = paperStyle.worldSpacing
+        guard paperStyle != .blank,
+              spacing > 0,
+              zoomScale > 0,
+              zoomScale.isFinite,
+              contentOffset.x.isFinite,
+              contentOffset.y.isFinite,
+              originOffset.x.isFinite,
+              originOffset.y.isFinite else {
+            return
+        }
+
+        let visibleMinX = (rect.minX + contentOffset.x) / zoomScale
+        let visibleMaxX = (rect.maxX + contentOffset.x) / zoomScale
+        let visibleMinY = (rect.minY + contentOffset.y) / zoomScale
+        let visibleMaxY = (rect.maxY + contentOffset.y) / zoomScale
+
+        guard let rowRange = InfiniteCanvasMath.visibleWorldGridIndices(
+            visibleMin: visibleMinY,
+            visibleMax: visibleMaxY,
+            originOffset: originOffset.y,
+            spacing: spacing
+        ) else {
+            return
+        }
+
+        let displayStep = InfiniteCanvasMath.gridDisplayStep(worldSpacing: spacing, zoomScale: zoomScale)
+        let pixelWidth = 1.0 / max(traitCollection.displayScale, 1.0)
+
+        switch paperStyle {
+        case .blank:
+            return
+        case .dotGrid:
+            guard let colRange = InfiniteCanvasMath.visibleWorldGridIndices(
+                visibleMin: visibleMinX,
+                visibleMax: visibleMaxX,
+                originOffset: originOffset.x,
+                spacing: spacing
+            ) else {
+                return
+            }
+            let radius = max(1.0, min(2.4, 1.35 * zoomScale))
+            context.setFillColor(UIColor(red: 0.72, green: 0.75, blue: 0.80, alpha: 1.0).cgColor)
+            let startRow = alignedStart(rowRange.lowerBound, step: displayStep)
+            let startCol = alignedStart(colRange.lowerBound, step: displayStep)
+            for row in stride(from: startRow, through: rowRange.upperBound, by: displayStep) {
+                let sy = (CGFloat(row) * spacing + originOffset.y) * zoomScale - contentOffset.y
+                for col in stride(from: startCol, through: colRange.upperBound, by: displayStep) {
+                    let sx = (CGFloat(col) * spacing + originOffset.x) * zoomScale - contentOffset.x
+                    let dotRect = CGRect(x: sx - radius, y: sy - radius, width: radius * 2, height: radius * 2)
+                    context.fillEllipse(in: dotRect)
+                }
+            }
+        case .squareGrid:
+            guard let colRange = InfiniteCanvasMath.visibleWorldGridIndices(
+                visibleMin: visibleMinX,
+                visibleMax: visibleMaxX,
+                originOffset: originOffset.x,
+                spacing: spacing
+            ) else {
+                return
+            }
+            let majorInterval = paperStyle.majorLineInterval
+            let minorColor = UIColor(red: 0.87, green: 0.89, blue: 0.92, alpha: 1.0).cgColor
+            let majorColor = UIColor(red: 0.77, green: 0.80, blue: 0.85, alpha: 1.0).cgColor
+
+            if displayStep == 1 {
+                drawGridLines(
+                    context: context,
+                    rect: rect,
+                    range: colRange,
+                    step: 1,
+                    spacing: spacing,
+                    origin: originOffset.x,
+                    offset: contentOffset.x,
+                    vertical: true,
+                    onlyMultipleOf: nil,
+                    excludingMultipleOf: majorInterval,
+                    color: minorColor,
+                    lineWidth: max(0.5, pixelWidth)
+                )
+                drawGridLines(
+                    context: context,
+                    rect: rect,
+                    range: rowRange,
+                    step: 1,
+                    spacing: spacing,
+                    origin: originOffset.y,
+                    offset: contentOffset.y,
+                    vertical: false,
+                    onlyMultipleOf: nil,
+                    excludingMultipleOf: majorInterval,
+                    color: minorColor,
+                    lineWidth: max(0.5, pixelWidth)
+                )
+            }
+
+            let majorStep = max(displayStep, majorInterval)
+            drawGridLines(
+                context: context,
+                rect: rect,
+                range: colRange,
+                step: majorStep,
+                spacing: spacing,
+                origin: originOffset.x,
+                offset: contentOffset.x,
+                vertical: true,
+                onlyMultipleOf: majorInterval,
+                excludingMultipleOf: nil,
+                color: majorColor,
+                lineWidth: max(0.75, pixelWidth * 1.5)
+            )
+            drawGridLines(
+                context: context,
+                rect: rect,
+                range: rowRange,
+                step: majorStep,
+                spacing: spacing,
+                origin: originOffset.y,
+                offset: contentOffset.y,
+                vertical: false,
+                onlyMultipleOf: majorInterval,
+                excludingMultipleOf: nil,
+                color: majorColor,
+                lineWidth: max(0.75, pixelWidth * 1.5)
+            )
+        case .ruled:
+            let lineColor = UIColor(red: 0.82, green: 0.86, blue: 0.91, alpha: 1.0).cgColor
+            drawGridLines(
+                context: context,
+                rect: rect,
+                range: rowRange,
+                step: displayStep,
+                spacing: spacing,
+                origin: originOffset.y,
+                offset: contentOffset.y,
+                vertical: false,
+                onlyMultipleOf: nil,
+                excludingMultipleOf: nil,
+                color: lineColor,
+                lineWidth: max(0.6, pixelWidth * 1.2)
+            )
+        }
+    }
+
+    private func alignedStart(_ value: Int, step: Int) -> Int {
+        guard step > 1 else {
+            return value
+        }
+        let remainder = ((value % step) + step) % step
+        return remainder == 0 ? value : value + (step - remainder)
+    }
+
+    private func drawGridLines(
+        context: CGContext,
+        rect: CGRect,
+        range: ClosedRange<Int>,
+        step: Int,
+        spacing: CGFloat,
+        origin: CGFloat,
+        offset: CGFloat,
+        vertical: Bool,
+        onlyMultipleOf: Int?,
+        excludingMultipleOf: Int?,
+        color: CGColor,
+        lineWidth: CGFloat
+    ) {
+        context.saveGState()
+        context.setStrokeColor(color)
+        context.setLineWidth(lineWidth)
+        context.beginPath()
+
+        let effectiveStep = onlyMultipleOf ?? step
+        let start = alignedStart(range.lowerBound, step: effectiveStep)
+        for idx in stride(from: start, through: range.upperBound, by: effectiveStep) {
+            if let excluded = excludingMultipleOf, ((idx % excluded) + excluded) % excluded == 0 {
+                continue
+            }
+            let pos = (CGFloat(idx) * spacing + origin) * zoomScale - offset
+            if vertical {
+                context.move(to: CGPoint(x: pos, y: rect.minY))
+                context.addLine(to: CGPoint(x: pos, y: rect.maxY))
+            } else {
+                context.move(to: CGPoint(x: rect.minX, y: pos))
+                context.addLine(to: CGPoint(x: rect.maxX, y: pos))
+            }
+        }
+        context.strokePath()
+        context.restoreGState()
     }
 }

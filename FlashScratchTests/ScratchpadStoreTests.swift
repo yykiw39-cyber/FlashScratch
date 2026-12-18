@@ -277,4 +277,17 @@ final class ScratchpadStoreTests: XCTestCase {
         XCTAssertEqual(ReturnTargetApp.bilibili.candidateURLs.first?.scheme, "bilibili")
         XCTAssertEqual(ReturnTargetApp.chatgpt.candidateURLs.first?.scheme, "chatgpt")
     }
+
+    func testPaperStylePersistsAcrossClearAllAndCaptureLoad() {
+        let store = ScratchpadStore()
+        XCTAssertEqual(store.paperStyle, .blank)
+        store.paperStyle = .dotGrid
+        store.commitDrawingChange(sampleStroke())
+        store.clearAll()
+        XCTAssertEqual(store.paperStyle, .dotGrid)
+
+        store.paperStyle = .squareGrid
+        store.loadIncomingCapture(sampleImage(), viewportSize: CGSize(width: 1000, height: 800))
+        XCTAssertEqual(store.paperStyle, .squareGrid)
+    }
 }

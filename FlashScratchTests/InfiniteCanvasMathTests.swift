@@ -306,4 +306,33 @@ final class InfiniteCanvasMathTests: XCTestCase {
             .zero
         )
     }
+
+    func testVisibleWorldGridIndicesStayAlignedAcrossOriginExpansion() {
+        let spacing = CanvasPaperStyle.squareGrid.worldSpacing
+        XCTAssertEqual(spacing, 30)
+        XCTAssertEqual(Int(InfiniteCanvasMath.expansionChunk) % Int(spacing), 0)
+
+        let before = InfiniteCanvasMath.visibleWorldGridIndices(
+            visibleMin: 1500,
+            visibleMax: 1620,
+            originOffset: 0,
+            spacing: spacing
+        )
+        let afterExpansion = InfiniteCanvasMath.visibleWorldGridIndices(
+            visibleMin: 2700,
+            visibleMax: 2820,
+            originOffset: 1200,
+            spacing: spacing
+        )
+        XCTAssertEqual(before, 50...54)
+        XCTAssertEqual(afterExpansion, before)
+        XCTAssertNil(InfiniteCanvasMath.visibleWorldGridIndices(visibleMin: 100, visibleMax: 200, originOffset: 0, spacing: 0))
+    }
+
+    func testGridDisplayStepCoarsensWhenZoomedFarOut() {
+        XCTAssertEqual(InfiniteCanvasMath.gridDisplayStep(worldSpacing: 30, zoomScale: 1.0), 1)
+        XCTAssertEqual(InfiniteCanvasMath.gridDisplayStep(worldSpacing: 30, zoomScale: 0.3), 2)
+        XCTAssertEqual(InfiniteCanvasMath.gridDisplayStep(worldSpacing: 30, zoomScale: 0.2), 5)
+        XCTAssertEqual(CanvasPaperStyle.allCases.count, 4)
+    }
 }
