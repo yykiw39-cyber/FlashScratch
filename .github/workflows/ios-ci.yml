@@ -50,7 +50,6 @@ jobs:
         run: |
           plutil -lint FlashScratch/Info.plist
           plutil -lint FlashScratch/PrivacyInfo.xcprivacy
-          plutil -lint FlashScratch.swiftpm/CustomInfo.plist
 
       - name: Run unit tests on iPad Simulator
         run: |

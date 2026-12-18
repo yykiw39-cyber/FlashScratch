@@ -21,16 +21,14 @@
 ```text
 FlashScratch/
 ├── FlashScratch.swiftpm/              # 可直接在 iPad Swift Playgrounds 打开运行的 Swift App Playground
-│   ├── Package.swift                  # iPadOS 18.0+ 产品定义 (com.flashscratch.app)
-│   ├── CustomInfo.plist               # UIRequiresFullScreen = false（支持 Slide Over / Split View）
-│   └── Sources/
-│       ├── App/FlashScratchApp.swift  # 应用入口，监听前台激活与快捷指令临时截屏通知
-│       ├── Canvas/                    # 四向扩展数学、WorldUndoCoordinator、PencilKit + 贴图舞台容器
-│       ├── Intents/                   # CaptureStorage（tmp 单槽读写销毁）与 AppIntents 定义
-│       ├── Models/                    # StickerImageItem 模型
-│       ├── Store/                     # ScratchpadStore 纯内存会话状态管理
-│       ├── Views/                     # MainScratchpadView、TopControlBarView、ShortcutSetupSheetView
-│       └── Resources/Assets.xcassets/ # AppIcon 与 AccentColor
+│   ├── Package.swift                  # iPadOS 18.0+ Swift Playgrounds App 清单 (AppModule，path: ".")
+│   ├── App/FlashScratchApp.swift      # 应用入口，监听前台激活与快捷指令临时截屏通知
+│   ├── Canvas/                        # 四向扩展数学、WorldUndoCoordinator、PencilKit + 贴图舞台容器
+│   ├── Intents/                       # CaptureStorage（tmp 单槽读写销毁）与 AppIntents 定义
+│   ├── Models/                        # StickerImageItem 模型
+│   ├── Store/                         # ScratchpadStore 纯内存会话状态管理
+│   ├── Views/                         # MainScratchpadView、TopControlBarView、ShortcutSetupSheetView
+│   └── Assets.xcassets/               # AppIcon 与 AccentColor
 ├── FlashScratch/                      # XcodeGen / App Store 构建配置
 │   ├── Info.plist                     # 无 NSPhotoLibraryAddUsageDescription、无后台录屏权限
 │   └── PrivacyInfo.xcprivacy          # 隐私清单（无追踪、无数据收集）
@@ -59,7 +57,7 @@ FlashScratch/
 - **方法 B（聊天传输）**：在 Windows 上将 `FlashScratch.swiftpm` 打包成 `.zip` 压缩包，通过微信/QQ 文件传输助手发送到 iPad，在 iPad 上选择「保存到文件」。
 - **方法 C（USB 数据线）**：通过 Windows 上的 **Apple Devices（Apple 设备）** 或 iTunes 文件共享传入 iPad。
 
-> **注意**：如果在 iPad「文件」App 中传入的是 `.zip`，请轻点一次解压；确认解压后得到的文件夹名称以 **`.swiftpm`** 结尾（即 `FlashScratch.swiftpm`），且内部包含 `Package.swift`、`CustomInfo.plist` 和 `Sources/`。
+> **注意**：如果在 iPad「文件」App 中传入的是 `.zip`，请轻点一次解压；确认解压后得到的文件夹名称以 **`.swiftpm`** 结尾（即 `FlashScratch.swiftpm`），且内部直接包含 `Package.swift`、`App/`、`Canvas/` 等目录与 `Assets.xcassets/`。
 
 ### 第 2 步：在 iPad 安装并打开 Swift Playgrounds
 
@@ -86,7 +84,7 @@ FlashScratch/
 1. 检出仓库并选择 Xcode 16+；
 2. 通过 Homebrew 安装 `xcodegen`；
 3. 运行 `xcodegen generate`，根据 `project.yml` 自动生成 `FlashScratch.xcodeproj`；
-4. 运行 `plutil -lint` 校验 `FlashScratch/Info.plist`、`FlashScratch/PrivacyInfo.xcprivacy` 和 `FlashScratch.swiftpm/CustomInfo.plist`；
+4. 运行 `plutil -lint` 校验 `FlashScratch/Info.plist` 和 `FlashScratch/PrivacyInfo.xcprivacy`；
 5. 自动查找可用的 iPad Simulator（优先 `iPad Pro 13-inch`），执行 `xcodebuild test` 运行 `FlashScratchTests` 下的全部 5 个测试套件（`CaptureStorageTests`、`InfiniteCanvasMathTests`、`ScratchpadStoreTests`、`SmokeTests`、`WorldUndoCoordinatorTests`）。
 
 你只需在 GitHub 仓库的 **Actions** 标签页即可直接查看云端 Xcode 编译与测试结果，全程无需本地 Mac。

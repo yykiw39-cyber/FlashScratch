@@ -67,7 +67,6 @@ FlashScratch is a zero-trace, pure in-memory infinite scratchpad for iPadOS desi
 - [ ] **Property List Validation:**
   - [ ] `plutil -lint FlashScratch/Info.plist` passes.
   - [ ] `plutil -lint FlashScratch/PrivacyInfo.xcprivacy` passes.
-  - [ ] `plutil -lint FlashScratch.swiftpm/CustomInfo.plist` passes.
 - [ ] **Unit Test Execution on iPad Simulator:**
   Run:
   ```bash

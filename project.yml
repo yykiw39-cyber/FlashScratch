@@ -16,7 +16,13 @@ targets:
     platform: iOS
     deploymentTarget: "18.0"
     sources:
-      - path: FlashScratch.swiftpm/Sources
+      - path: FlashScratch.swiftpm/App
+      - path: FlashScratch.swiftpm/Canvas
+      - path: FlashScratch.swiftpm/Intents
+      - path: FlashScratch.swiftpm/Models
+      - path: FlashScratch.swiftpm/Store
+      - path: FlashScratch.swiftpm/Views
+      - path: FlashScratch.swiftpm/Assets.xcassets
       - path: FlashScratch/PrivacyInfo.xcprivacy
         buildPhase: resources
     settings:
