@@ -49,7 +49,8 @@ struct MainScratchpadView: View {
                     availableWidth: store.latestViewportSize.width,
                     onShowSetup: { showSetupSheet = true },
                     onPasteFromClipboard: handlePasteFromClipboard,
-                    onPickFromPhotos: { isPhotosPickerPresented = true }
+                    onPickFromPhotos: { isPhotosPickerPresented = true },
+                    onClearAndReturn: handleClearAndReturn
                 )
                 .padding(.top, 8)
                 .padding(.horizontal, store.latestViewportSize.width < 520 ? 8 : 16)
@@ -151,6 +152,22 @@ struct MainScratchpadView: View {
                 return
             }
             store.insertSticker(image, visibleWorldRect: self.visibleWorldRect)
+        }
+    }
+
+    private func handleClearAndReturn(to target: ReturnTargetApp) {
+        store.clearAll()
+        let application = UIApplication.shared
+        let targetURL = target.candidateURLs.first(where: { application.canOpenURL($0) })
+            ?? target.candidateURLs[0]
+        let store = self.store
+        application.open(targetURL, options: [:]) { success in
+            guard !success else {
+                return
+            }
+            Task { @MainActor in
+                store.toastMessage = target.missingAppToast
+            }
         }
     }
 

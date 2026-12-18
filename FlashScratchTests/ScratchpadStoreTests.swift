@@ -90,9 +90,9 @@ final class ScratchpadStoreTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(store.stickers[0].worldFrame.height, 60)
     }
 
-    func testRegisterPencilStrokeAutoEnablesPencilOnlyModeOnce() {
+    func testPencilOnlyModeDefaultsOnAndRespectsManualToggle() {
         let store = ScratchpadStore()
-        XCTAssertFalse(store.pencilOnlyMode)
+        XCTAssertTrue(store.pencilOnlyMode)
         store.registerPencilStrokeIfNeeded()
         XCTAssertTrue(store.pencilOnlyMode)
         store.togglePencilOnlyMode()
@@ -270,5 +270,11 @@ final class ScratchpadStoreTests: XCTestCase {
         // Clearing toastMessage to nil must not bump toastRevision.
         store.toastMessage = nil
         XCTAssertEqual(store.toastRevision, 2)
+    }
+
+    func testReturnTargetAppsExposeValidURLSchemes() {
+        XCTAssertEqual(ReturnTargetApp.allCases.count, 2)
+        XCTAssertEqual(ReturnTargetApp.bilibili.candidateURLs.first?.scheme, "bilibili")
+        XCTAssertEqual(ReturnTargetApp.chatgpt.candidateURLs.first?.scheme, "chatgpt")
     }
 }

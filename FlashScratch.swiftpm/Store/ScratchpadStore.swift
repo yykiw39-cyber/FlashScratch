@@ -12,7 +12,7 @@ final class ScratchpadStore {
     var selectedStickerID: UUID?
     var drawing: PKDrawing = PKDrawing()
     var originOffset: CGPoint = .zero
-    var pencilOnlyMode: Bool = false
+    var pencilOnlyMode: Bool = true
     var pencilDetectedToastShown: Bool = false
     var resetGeneration: UUID = UUID()
     var latestViewportSize: CGSize = CGSize(width: 1024, height: 768)
@@ -181,7 +181,7 @@ final class ScratchpadStore {
         }
     }
 
-    /// Auto-enables GoodNotes-style pencil-only mode once per session on first Apple Pencil input.
+    /// Marks first Pencil input without overriding an explicit user toggle back to finger drawing.
     func registerPencilStrokeIfNeeded() {
         guard !pencilDetectedToastShown else {
             return

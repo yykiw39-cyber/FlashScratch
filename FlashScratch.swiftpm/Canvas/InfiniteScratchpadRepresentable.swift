@@ -122,6 +122,7 @@ final class ScratchpadContainerView: UIView {
         canvasView.showsHorizontalScrollIndicator = false
         canvasView.showsVerticalScrollIndicator = false
         canvasView.contentInsetAdjustmentBehavior = .never
+        canvasView.drawingPolicy = .pencilOnly
         canvasView.tool = PKInkingTool(.pen, color: .black, width: 3.5)
 
         selectionOverlayView.isHidden = true

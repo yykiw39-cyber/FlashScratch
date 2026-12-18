@@ -1,5 +1,83 @@
 import SwiftUI
 
+/// External study apps that FlashScratch can jump back to immediately after destroying a session.
+enum ReturnTargetApp: String, CaseIterable, Identifiable, Sendable {
+    case bilibili
+    case chatgpt
+
+    var id: String { rawValue }
+
+    var compactTitle: String {
+        switch self {
+        case .bilibili:
+            return "B站"
+        case .chatgpt:
+            return "GPT"
+        }
+    }
+
+    var wideTitle: String {
+        switch self {
+        case .bilibili:
+            return "毁→B站"
+        case .chatgpt:
+            return "毁→GPT"
+        }
+    }
+
+    var accessibilityTitle: String {
+        switch self {
+        case .bilibili:
+            return "销毁并返回 B站"
+        case .chatgpt:
+            return "销毁并返回 ChatGPT"
+        }
+    }
+
+    var helpText: String {
+        switch self {
+        case .bilibili:
+            return "立即清空所有笔迹与截图并返回哔哩哔哩"
+        case .chatgpt:
+            return "立即清空所有笔迹与截图并返回 ChatGPT"
+        }
+    }
+
+    var candidateURLs: [URL] {
+        switch self {
+        case .bilibili:
+            return [
+                URL(string: "bilibili://")!,
+                URL(string: "bilibilihd://")!
+            ]
+        case .chatgpt:
+            return [
+                URL(string: "chatgpt://")!,
+                URL(string: "openai://")!,
+                URL(string: "com.openai.chat://")!
+            ]
+        }
+    }
+
+    var missingAppToast: String {
+        switch self {
+        case .bilibili:
+            return "已销毁，但未检测到哔哩哔哩 App"
+        case .chatgpt:
+            return "已销毁，但未检测到 ChatGPT App"
+        }
+    }
+
+    var tintColor: Color {
+        switch self {
+        case .bilibili:
+            return .pink
+        case .chatgpt:
+            return .teal
+        }
+    }
+}
+
 /// Translucent floating control capsule adapting across full-screen, Split View, and 320pt Slide Over.
 struct TopControlBarView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
@@ -11,6 +89,7 @@ struct TopControlBarView: View {
     let onShowSetup: () -> Void
     let onPasteFromClipboard: () -> Void
     let onPickFromPhotos: () -> Void
+    let onClearAndReturn: (ReturnTargetApp) -> Void
 
     init(
         store: ScratchpadStore,
@@ -18,7 +97,8 @@ struct TopControlBarView: View {
         availableWidth: CGFloat,
         onShowSetup: @escaping () -> Void,
         onPasteFromClipboard: @escaping () -> Void,
-        onPickFromPhotos: @escaping () -> Void
+        onPickFromPhotos: @escaping () -> Void,
+        onClearAndReturn: @escaping (ReturnTargetApp) -> Void = { _ in }
     ) {
         self._store = Bindable(wrappedValue: store)
         self._isToolPickerVisible = isToolPickerVisible
@@ -26,6 +106,7 @@ struct TopControlBarView: View {
         self.onShowSetup = onShowSetup
         self.onPasteFromClipboard = onPasteFromClipboard
         self.onPickFromPhotos = onPickFromPhotos
+        self.onClearAndReturn = onClearAndReturn
     }
 
     private var allowsWideBar: Bool {
@@ -43,11 +124,13 @@ struct TopControlBarView: View {
                     wideBar
                     compactBar
                     overflowCompactBar
+                    ultraCompactBar
                 }
             } else {
                 ViewThatFits(in: .horizontal) {
                     compactBar
                     overflowCompactBar
+                    ultraCompactBar
                 }
             }
         }
@@ -60,7 +143,7 @@ struct TopControlBarView: View {
         )
         .environment(\.colorScheme, .light)
         .shadow(color: .black.opacity(0.10), radius: 10, x: 0, y: 4)
-        .frame(maxWidth: 960)
+        .frame(maxWidth: 980)
     }
 
     private var wideBar: some View {
@@ -75,6 +158,8 @@ struct TopControlBarView: View {
             undoButton(compact: false)
             redoButton(compact: false)
             clearButton(compact: false)
+            returnButton(for: .bilibili, compact: false)
+            returnButton(for: .chatgpt, compact: false)
         }
     }
 
@@ -91,6 +176,8 @@ struct TopControlBarView: View {
             undoButton(compact: true)
             redoButton(compact: true)
             clearButton(compact: true)
+            returnButton(for: .bilibili, compact: true)
+            returnButton(for: .chatgpt, compact: true)
         }
     }
 
@@ -102,6 +189,21 @@ struct TopControlBarView: View {
             undoButton(compact: true)
             redoButton(compact: true)
             clearButton(compact: true)
+            returnButton(for: .bilibili, compact: true)
+            returnButton(for: .chatgpt, compact: true)
+        }
+    }
+
+    private var ultraCompactBar: some View {
+        HStack(spacing: 3) {
+            overflowToolsMenu
+            insertStickerMenu(compact: true)
+            pencilModeToggleButton(compact: true)
+            undoButton(compact: true)
+            redoButton(compact: true)
+            clearButton(compact: true, iconOnly: true)
+            returnButton(for: .bilibili, compact: true)
+            returnButton(for: .chatgpt, compact: true)
         }
     }
 
@@ -252,17 +354,18 @@ struct TopControlBarView: View {
         .help("重做")
     }
 
-    private func clearButton(compact: Bool) -> some View {
+    private func clearButton(compact: Bool, iconOnly: Bool = false) -> some View {
         Button {
             store.clearAll()
         } label: {
-            Text("🗑️ 销毁")
+            Text(iconOnly ? "🗑️" : "🗑️ 销毁")
                 .font(.system(size: compact ? 13 : 14, weight: .semibold))
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(store.canClear ? Color.white : Color.red.opacity(0.42))
-                .padding(.horizontal, compact ? 8 : 12)
+                .padding(.horizontal, iconOnly ? 7 : (compact ? 8 : 12))
                 .padding(.vertical, 6)
+                .frame(minHeight: 30)
                 .background(
                     Capsule()
                         .fill(store.canClear ? Color.red : Color.red.opacity(0.12))
@@ -273,6 +376,39 @@ struct TopControlBarView: View {
         .disabled(!store.canClear)
         .accessibilityLabel("销毁当前草稿")
         .help("立即清空所有笔迹与临时图片（无需确认）")
+    }
+
+    private func returnButton(for target: ReturnTargetApp, compact: Bool) -> some View {
+        Button {
+            onClearAndReturn(target)
+        } label: {
+            HStack(spacing: 3) {
+                if !compact {
+                    Image(systemName: "arrow.uturn.left")
+                        .font(.system(size: 11, weight: .bold))
+                }
+                Text(compact ? target.compactTitle : target.wideTitle)
+                    .font(.system(size: compact ? 12.5 : 13.5, weight: .semibold))
+            }
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+            .foregroundStyle(target.tintColor)
+            .padding(.horizontal, compact ? 7 : 10)
+            .padding(.vertical, 6)
+            .frame(minHeight: 30)
+            .background(
+                Capsule()
+                    .fill(target.tintColor.opacity(0.14))
+            )
+            .overlay(
+                Capsule()
+                    .strokeBorder(target.tintColor.opacity(0.32), lineWidth: 0.75)
+            )
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(target.accessibilityTitle)
+        .help(target.helpText)
     }
 
     private var toolPickerSymbolName: String {
